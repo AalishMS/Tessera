@@ -52,7 +52,7 @@ object FaceRenderer {
         canvas.scale(u, u)
         val scene = Scene(ctx, canvas, (widthPx - 2 * m) / u, (heightPx - 2 * m) / u, u, m, m, cfg, colors(cfg, ambient), d, state, sink)
         try {
-            if (spec.panel == PanelMode.Full) scene.panel()
+            if (spec.panel == PanelMode.Full && spec.styles.none { it.id == scene.style && it.bare }) scene.panel()
             spec.draw(scene)
         } finally {
             canvas.restoreToCount(n)

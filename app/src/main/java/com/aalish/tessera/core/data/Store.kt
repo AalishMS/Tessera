@@ -2,8 +2,10 @@ package com.aalish.tessera.core.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.WidgetConfig
+import com.aalish.tessera.widgets.Registry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
@@ -32,7 +34,11 @@ class Store private constructor(ctx: Context) {
 
     // Placed widgets
     fun config(id: Int): WidgetConfig? = p.getString("cfg:$id", null)?.let { runCatching { json.decodeFromString(WidgetConfig.serializer(), it) }.getOrNull() }
-    fun setConfig(id: Int, c: WidgetConfig) = edit { putString("cfg:$id", json.encodeToString(WidgetConfig.serializer(), c)) }
+    fun setConfig(id: Int, c: WidgetConfig) {
+        // Dates left at their default are pinned now, or "42 days to go" would stay 42 forever.
+        val dates = Registry.find(c.kind)?.options.orEmpty().filterIsInstance<OptionSpec.Date>().filter { it.key !in c.options }.associate { it.key to it.default }
+        edit { putString("cfg:$id", json.encodeToString(WidgetConfig.serializer(), if (dates.isEmpty()) c else c.copy(options = c.options + dates))) }
+    }
     fun forget(id: Int) = edit { remove("cfg:$id"); remove("st:$id"); remove("pace:$id") }
     fun moveWidget(from: Int, to: Int) {
         val c = p.getString("cfg:$from", null); val s = p.getString("st:$from", null)

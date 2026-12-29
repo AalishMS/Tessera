@@ -102,6 +102,10 @@
             android:permission="android.permission.BIND_REMOTEVIEWS" />
 
         <!-- generated:providers -->
+        <receiver android:name=".core.provider.BentoProvider" android:exported="true" android:label="@string/face_bento">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_bento" />
+        </receiver>
         <receiver android:name=".core.provider.ClockDigitalProvider" android:exported="true" android:label="@string/face_clock_digital">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_clock_digital" />
@@ -121,6 +125,50 @@
         <receiver android:name=".core.provider.ClockWorldProvider" android:exported="true" android:label="@string/face_clock_world">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_clock_world" />
+        </receiver>
+        <receiver android:name=".core.provider.DateProvider" android:exported="true" android:label="@string/face_date">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_date" />
+        </receiver>
+        <receiver android:name=".core.provider.MonthProvider" android:exported="true" android:label="@string/face_month">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_month" />
+        </receiver>
+        <receiver android:name=".core.provider.AgendaProvider" android:exported="true" android:label="@string/face_agenda">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_agenda" />
+        </receiver>
+        <receiver android:name=".core.provider.ProgressProvider" android:exported="true" android:label="@string/face_progress">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_progress" />
+        </receiver>
+        <receiver android:name=".core.provider.YearDotsProvider" android:exported="true" android:label="@string/face_year_dots">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_year_dots" />
+        </receiver>
+        <receiver android:name=".core.provider.CountdownProvider" android:exported="true" android:label="@string/face_countdown">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_countdown" />
+        </receiver>
+        <receiver android:name=".core.provider.FocusProvider" android:exported="true" android:label="@string/face_focus">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_focus" />
+        </receiver>
+        <receiver android:name=".core.provider.LifeProvider" android:exported="true" android:label="@string/face_life">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_life" />
+        </receiver>
+        <receiver android:name=".core.provider.HabitProvider" android:exported="true" android:label="@string/face_habit">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_habit" />
+        </receiver>
+        <receiver android:name=".core.provider.WaterProvider" android:exported="true" android:label="@string/face_water">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_water" />
+        </receiver>
+        <receiver android:name=".core.provider.CounterProvider" android:exported="true" android:label="@string/face_counter">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_counter" />
         </receiver>
         <receiver android:name=".core.provider.WeatherProvider" android:exported="true" android:label="@string/face_weather">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
@@ -165,10 +213,6 @@
         <receiver android:name=".core.provider.PhotoProvider" android:exported="true" android:label="@string/face_photo">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_photo" />
-        </receiver>
-        <receiver android:name=".core.provider.BentoProvider" android:exported="true" android:label="@string/face_bento">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_bento" />
         </receiver>
         <receiver android:name=".core.provider.GlanceProvider" android:exported="true" android:label="@string/face_glance">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>

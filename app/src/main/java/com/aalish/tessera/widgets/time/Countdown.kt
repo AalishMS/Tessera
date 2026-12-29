@@ -24,7 +24,7 @@ val countdownSpec = WidgetSpec(
     id = "countdown", name = "Countdown", category = Category.Calendar,
     blurb = "Days until the thing you are waiting for, or since the day that mattered.",
     cols = 2, rows = 2,
-    styles = listOf(StyleSpec("number", "Big number"), StyleSpec("ring", "Ring"), StyleSpec("ticket", "Ticket"), StyleSpec("poster", "Poster")),
+    styles = listOf(StyleSpec("number", "Big number"), StyleSpec("ring", "Ring"), StyleSpec("ticket", "Ticket", bare = true), StyleSpec("poster", "Poster")),
     options = listOf(
         OptionSpec.Text("title", "Title", "Holiday", "What are you counting to?"),
         // Six weeks from the day the app starts, so a new countdown is never already over.
@@ -36,7 +36,7 @@ val countdownSpec = WidgetSpec(
     description = if (k.n == 0) "${k.title}, today" else "${k.title}, ${abs(k.n)} ${k.unit}"
     whole(Action.CalendarAt(dayMs(k.day)))
     when {
-        w < 100 && h < 130 -> cell(k)
+        w < 100 && h < 130 -> { if (style == "ticket") panel(); cell(k) }
         h < 120 -> strip(k)
         style == "ring" -> ringFace(k)
         style == "ticket" -> ticket(k)
@@ -126,13 +126,12 @@ private fun Scene.ringFace(k: Count) {
 
 /** A ticket in the accent colour: what it is for on the main part, the days on the stub, a perforation between. */
 private fun Scene.ticket(k: Count) {
-    val inset = if (bare) 0f else min(pad * 0.4f, 6f)
-    val r = RectF(inset, inset, w - inset, h - inset)
+    val r = RectF(0f, 0f, w, h)
     val across = w > h * 1.25f
-    val notch = (s * 0.045f).coerceIn(6f, 10f)
+    val notch = (s * 0.055f).coerceIn(7f, 13f)
     // Where the stub tears off.
     val cut = if (across) r.right - max(r.height() * 0.62f, 86f) else r.bottom - max(r.height() * 0.46f, 70f)
-    val shape = Shapes.squircle(r, if (bare) min(cfg.corner, 28f) else innerRadius(inset))
+    val shape = Shapes.squircle(r, cfg.corner)
     val bites = Path().apply {
         if (across) { addCircle(cut, r.top, notch, Path.Direction.CW); addCircle(cut, r.bottom, notch, Path.Direction.CW) }
         else { addCircle(r.left, cut, notch, Path.Direction.CW); addCircle(r.right, cut, notch, Path.Direction.CW) }
@@ -142,7 +141,7 @@ private fun Scene.ticket(k: Count) {
     val on = c.onAccent
     val quiet = on.alpha(0.76f)
     val holes = on.alpha(0.3f)
-    val m = (s * 0.085f).coerceIn(11f, 18f)
+    val m = (s * 0.11f).coerceIn(13f, 22f)
     if (across) {
         var y = r.top + notch + 7
         while (y <= r.bottom - notch - 6) { circle(cut, y, 1.3f, holes); y += 6.5f }
@@ -211,10 +210,7 @@ private fun Scene.poster(k: Count) {
 private fun Scene.strip(k: Count) {
     val a = area
     val tile = style == "ticket"
-    if (tile) {
-        val inset = if (bare) 0f else min(pad * 0.4f, 6f)
-        tile(RectF(inset, inset, w - inset, h - inset), c.accent, if (bare) min(cfg.corner, 28f) else innerRadius(inset))
-    }
+    if (tile) path(Shapes.squircle(RectF(0f, 0f, w, h), cfg.corner), c.accent)
     val on = if (tile) c.onAccent else c.text
     val quiet = if (tile) c.onAccent.alpha(0.76f) else c.dim
     val left = a.left + if (tile) 5f else 0f

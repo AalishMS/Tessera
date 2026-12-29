@@ -3,11 +3,23 @@ package com.aalish.tessera.core.provider
 
 import kotlin.reflect.KClass
 
+class BentoProvider : FaceProvider("bento")
 class ClockDigitalProvider : FaceProvider("clock_digital")
 class ClockAnalogProvider : FaceProvider("clock_analog")
 class ClockWordsProvider : FaceProvider("clock_words")
 class ClockFlipProvider : FaceProvider("clock_flip")
 class ClockWorldProvider : FaceProvider("clock_world")
+class DateProvider : FaceProvider("date")
+class MonthProvider : FaceProvider("month")
+class AgendaProvider : FaceProvider("agenda")
+class ProgressProvider : FaceProvider("progress")
+class YearDotsProvider : FaceProvider("year_dots")
+class CountdownProvider : FaceProvider("countdown")
+class FocusProvider : FaceProvider("focus")
+class LifeProvider : FaceProvider("life")
+class HabitProvider : FaceProvider("habit")
+class WaterProvider : FaceProvider("water")
+class CounterProvider : FaceProvider("counter")
 class WeatherProvider : FaceProvider("weather")
 class ForecastProvider : FaceProvider("forecast")
 class SunProvider : FaceProvider("sun")
@@ -19,7 +31,6 @@ class StepsProvider : FaceProvider("steps")
 class ScreenTimeProvider : FaceProvider("screen_time")
 class MusicProvider : FaceProvider("music")
 class PhotoProvider : FaceProvider("photo")
-class BentoProvider : FaceProvider("bento")
 class GlanceProvider : FaceProvider("glance")
 class RingsProvider : FaceProvider("rings")
 class DockProvider : FaceProvider("dock")
@@ -33,11 +44,23 @@ class DiceProvider : FaceProvider("dice")
 class SwatchProvider : FaceProvider("swatch")
 
 val PROVIDERS: Map<String, KClass<out FaceProvider>> = mapOf(
+    "bento" to BentoProvider::class,
     "clock_digital" to ClockDigitalProvider::class,
     "clock_analog" to ClockAnalogProvider::class,
     "clock_words" to ClockWordsProvider::class,
     "clock_flip" to ClockFlipProvider::class,
     "clock_world" to ClockWorldProvider::class,
+    "date" to DateProvider::class,
+    "month" to MonthProvider::class,
+    "agenda" to AgendaProvider::class,
+    "progress" to ProgressProvider::class,
+    "year_dots" to YearDotsProvider::class,
+    "countdown" to CountdownProvider::class,
+    "focus" to FocusProvider::class,
+    "life" to LifeProvider::class,
+    "habit" to HabitProvider::class,
+    "water" to WaterProvider::class,
+    "counter" to CounterProvider::class,
     "weather" to WeatherProvider::class,
     "forecast" to ForecastProvider::class,
     "sun" to SunProvider::class,
@@ -49,7 +72,6 @@ val PROVIDERS: Map<String, KClass<out FaceProvider>> = mapOf(
     "screen_time" to ScreenTimeProvider::class,
     "music" to MusicProvider::class,
     "photo" to PhotoProvider::class,
-    "bento" to BentoProvider::class,
     "glance" to GlanceProvider::class,
     "rings" to RingsProvider::class,
     "dock" to DockProvider::class,

@@ -12,7 +12,8 @@ enum class Need { Battery, Weather, Calendar, Steps, Media, Device, ScreenTime, 
 /** How often the bitmap must be redrawn. Text drawn with [Scene.clock] ticks by itself and needs none. */
 enum class Refresh { Daily, Hourly, Quarter, Minute }
 
-class StyleSpec(val id: String, val label: String)
+/** [bare] styles paint the whole widget themselves, so the usual panel is left out. */
+class StyleSpec(val id: String, val label: String, val bare: Boolean = false)
 
 /** A setting that only this widget has. Values are stored as strings in [WidgetConfig.options]. */
 sealed class OptionSpec(val key: String, val label: String) {

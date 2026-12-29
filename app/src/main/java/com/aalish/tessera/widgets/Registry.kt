@@ -7,7 +7,7 @@ import com.aalish.tessera.widgets.world.worldWidgets
 
 /** Every widget the app offers, in gallery order. */
 object Registry {
-    val all: List<WidgetSpec> by lazy { timeWidgets + worldWidgets + homeWidgets }
+    val all: List<WidgetSpec> by lazy { homeWidgets.take(1) + timeWidgets + worldWidgets + homeWidgets.drop(1) }
     private val byId by lazy { all.associateBy { it.id } }
     fun get(id: String): WidgetSpec = byId[id] ?: all.first()
     fun find(id: String): WidgetSpec? = byId[id]
