@@ -6,3 +6,4 @@ local.properties
 .kotlin/
 renders/
 *.keystore
+dist/
