@@ -118,6 +118,7 @@ private fun Root(route: Pair<String, Int>?, onRouteTaken: () -> Unit, startEdit:
         onRouteTaken()
     }
 
+    StatusInk(solid = dest == Dest.Home(2) || dest is Dest.WeatherSetup || dest is Dest.Tasks)
     Box(Modifier.fillMaxSize()) {
         Scrims()
         SharedTransitionLayout {

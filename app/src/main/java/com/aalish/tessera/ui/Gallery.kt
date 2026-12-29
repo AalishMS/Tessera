@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -117,7 +118,7 @@ fun SharedTransitionScope.Gallery(scope: AnimatedVisibilityScope, grid: LazyStag
             item(span = StaggeredGridItemSpan.FullLine) {
                 Column {
                     Text("Tessera", style = wallText(MaterialTheme.typography.displaySmall), color = wallInk())
-                    Text("Pick an outfit, then a widget.", style = wallText(MaterialTheme.typography.bodyLarge), color = wallInk().copy(alpha = 0.86f))
+                    Text("Pick a look, then a widget.", style = wallText(MaterialTheme.typography.bodyLarge), color = wallInk().copy(alpha = 0.86f))
                 }
             }
             item(span = StaggeredGridItemSpan.FullLine) {
@@ -170,7 +171,7 @@ fun LookTile(name: String, cfg: WidgetConfig, on: Boolean, onWall: Boolean = tru
 @Composable
 fun NavPill(at: Int, onGo: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
-    Row(modifier.clip(CircleShape).background(c.surface).padding(6.dp), Arrangement.spacedBy(4.dp)) {
+    Row(modifier.shadow(14.dp, CircleShape, spotColor = Color.Black.copy(alpha = 0.5f), ambientColor = Color.Black.copy(alpha = 0.3f)).background(c.surface).padding(6.dp), Arrangement.spacedBy(4.dp)) {
         listOf(Triple("widgets", "Widgets", 0), Triple("home", "Placed", 1), Triple("tune", "Setup", 2)).forEach { (ic, label, i) ->
             val on = at == i
             Row(Modifier.press(role = androidx.compose.ui.semantics.Role.Tab) { onGo(i) }.clip(CircleShape).background(if (on) c.primary else Color.Transparent).height(48.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {

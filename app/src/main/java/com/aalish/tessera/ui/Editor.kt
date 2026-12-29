@@ -158,10 +158,10 @@ fun SharedTransitionScope.Editor(
         // ---- controls
         val c = MaterialTheme.colorScheme
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.565f).clip(RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)).background(c.surface)) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 8.dp), Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 8.dp), Arrangement.spacedBy(0.dp)) {
                 TABS.forEachIndexed { i, t ->
                     val on = tab == i
-                    Box(Modifier.press(role = androidx.compose.ui.semantics.Role.Tab) { tab = i }.clip(CircleShape).background(if (on) c.secondaryContainer else Color.Transparent).height(40.dp).padding(horizontal = 14.dp), Alignment.Center) {
+                    Box(Modifier.press(role = androidx.compose.ui.semantics.Role.Tab) { tab = i }.clip(CircleShape).background(if (on) c.secondaryContainer else Color.Transparent).height(40.dp).padding(horizontal = 12.5.dp), Alignment.Center) {
                         Text(t, style = MaterialTheme.typography.titleSmall, color = if (on) c.onSecondaryContainer else c.onSurfaceVariant)
                     }
                 }
@@ -190,6 +190,7 @@ fun SharedTransitionScope.Editor(
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(12.dp).background(Brush.verticalGradient(listOf(c.surface, c.surface.copy(alpha = 0f)))))
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp).background(Brush.verticalGradient(listOf(c.surface.copy(alpha = 0f), c.surface))))
             }
             Row(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp)) {
                 PillButton(if (widgetId == null) "Add to home screen" else "Save", if (widgetId == null) "add" else "check", Modifier.fillMaxWidth()) { onCommit(cfg) }
@@ -279,7 +280,7 @@ private fun StyleTab(cfg: WidgetConfig, state: Map<String, String>?, onChange: (
                 }
             }
         }
-        Heading("Outfit")
+        Heading("Look")
         LazyRow(Modifier.bleed(20.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(Looks.builtIn.map { it.name to it.config } + store.looks.map { it.name to it.config }) { (n, l) ->
                 LookTile(n, l, cfg.wearing(l) == cfg, onWall = false) { onChange(cfg.wearing(l)) }

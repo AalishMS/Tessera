@@ -409,7 +409,8 @@ class Scene(
             var y = r.top
             val n = canvas.save(); canvas.clipRect(r)
             for (row in rows) {
-                if (y >= r.bottom) break
+                // A sliver of a row reads as a glitch in a still picture, so only show rows that are mostly there.
+                if (y > r.top && y + row.height * 0.62f > r.bottom) break
                 val m = canvas.save(); canvas.translate(r.left, y)
                 child(canvas, r.width(), row.height).apply(row.draw)
                 canvas.restoreToCount(m)

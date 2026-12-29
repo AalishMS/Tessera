@@ -2,7 +2,7 @@ package com.aalish.tessera.core.model
 
 import com.aalish.tessera.widgets.Registry
 
-/** A one-tap outfit: colour, backdrop, shape and type, without touching what the widget says. */
+/** A one-tap look: colour, backdrop, shape and type, without touching what the widget says. */
 class Look(val name: String, val config: WidgetConfig)
 
 object Looks {
@@ -23,7 +23,7 @@ object Looks {
     )
 }
 
-/** Copies the outfit of [o] and keeps this widget's own content and options. */
+/** Copies the look of [o] and keeps this widget's own content and options. */
 fun WidgetConfig.wearing(o: WidgetConfig): WidgetConfig {
     // On faces that paint their own panel the shape is part of the design, e.g. a cookie clock.
     val ownShape = Registry.find(kind)?.panel == PanelMode.Own && o.shape == PanelShape.Squircle

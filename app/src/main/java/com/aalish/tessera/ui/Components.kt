@@ -49,8 +49,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -59,27 +62,23 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.aalish.tessera.R
+import com.aalish.tessera.core.draw.Fonts
 import com.aalish.tessera.core.draw.ICON_CODEPOINTS
 import kotlin.math.roundToInt
-
-private val SymLine = FontFamily(Font(R.font.f_icons_line))
-private val SymFill = FontFamily(Font(R.font.f_icons_fill))
 
 /** Material Symbol drawn from the same icon font the widgets use. */
 @Composable
 fun Sym(name: String, size: Dp = 24.dp, color: Color = MaterialTheme.colorScheme.onSurface, fill: Boolean = false, modifier: Modifier = Modifier) {
-    val sp = with(LocalDensity.current) { size.toSp() }
-    Box(modifier.size(size), Alignment.Center) {
-        Text(String(Character.toChars(ICON_CODEPOINTS[name] ?: ICON_CODEPOINTS.getValue("widgets"))), color = color,
-            style = TextStyle(fontFamily = if (fill) SymFill else SymLine, fontSize = sp, lineHeight = sp), softWrap = false, overflow = TextOverflow.Visible, modifier = Modifier.semantics { contentDescription = "" })
+    val ctx = LocalContext.current.applicationContext
+    val glyph = remember(name) { String(Character.toChars(ICON_CODEPOINTS[name] ?: ICON_CODEPOINTS.getValue("widgets"))) }
+    val paint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.SUBPIXEL_TEXT_FLAG) }
+    // Drawn straight onto the canvas: a text layout would add line spacing and push the glyph off centre.
+    androidx.compose.foundation.Canvas(modifier.size(size)) {
+        paint.typeface = Fonts.icons(ctx, fill); paint.textSize = this.size.minDimension; paint.color = color.toArgb()
+        drawContext.canvas.nativeCanvas.drawText(glyph, (this.size.width - paint.textSize) / 2, (this.size.height + paint.textSize) / 2, paint)
     }
 }
 

@@ -61,3 +61,14 @@ fun TesseraTheme(world: World, content: @Composable () -> Unit) {
     val t = remember { type() }
     CompositionLocalProvider(LocalWorld provides world) { MaterialTheme(colorScheme = scheme, typography = t, content = content) }
 }
+
+/** The clock and battery follow the wallpaper on see-through screens, and the theme on solid ones. */
+@Composable
+fun StatusInk(solid: Boolean) {
+    val a = LocalWorld.current.ambient
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        val w = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        androidx.core.view.WindowCompat.getInsetsController(w, view).isAppearanceLightStatusBars = if (solid) !a.dark else a.wallpaperIsLight
+    }
+}
