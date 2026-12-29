@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+  <aapt:attr name="android:drawable">
+    <vector android:width="100dp" android:height="100dp" android:viewportWidth="100" android:viewportHeight="100">
+      <group android:name="g" android:pivotX="50" android:pivotY="50"><path android:strokeColor="#FFF" android:strokeWidth="3.4" android:strokeLineCap="round" android:pathData="M50.00,14.00 L50.00,4.00 M68.50,17.96 L71.50,12.76 M81.18,32.00 L89.84,27.00 M87.00,50.00 L93.00,50.00 M81.18,68.00 L89.84,73.00 M68.50,82.04 L71.50,87.24 M50.00,86.00 L50.00,96.00 M31.50,82.04 L28.50,87.24 M18.82,68.00 L10.16,73.00 M13.00,50.00 L7.00,50.00 M18.82,32.00 L10.16,27.00 M31.50,17.96 L28.50,12.76 "/></group>
+    </vector>
+  </aapt:attr>
+  <target android:name="g">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+        <objectAnimator android:propertyName="rotation" android:duration="36000" android:startOffset="0" android:repeatCount="infinite" android:repeatMode="restart"
+            android:valueFrom="0" android:valueTo="360" android:valueType="floatType" android:interpolator="@android:interpolator/linear" />
+      </set>
+    </aapt:attr>
+  </target>
+</animated-vector>

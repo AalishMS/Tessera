@@ -1,0 +1,125 @@
+package com.aalish.tessera.core.render
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.util.Log
+import android.util.SizeF
+import android.widget.RemoteViews
+import android.widget.RemoteViewsService
+import com.aalish.tessera.R
+import com.aalish.tessera.core.data.Store
+import com.aalish.tessera.core.provider.Updater
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Finds the true size of a widget on launchers that report it wrong (OxygenOS and ColorOS overstate height by about 17%).
+ *
+ * Android lets us send one RemoteViews per size, and the launcher applies the one that fits the real view. Each candidate
+ * here carries a list bound to [ProbeService] under its own address, so the address that gets a visitor names the real
+ * size. Two rounds of 16 candidates land within about a dp. Results are cached per reported size, so it happens once.
+ */
+object SizeProbe {
+    private const val N = 16
+    private const val MAX_TRIES = 6
+    private const val TAG = "Tessera"
+
+    private fun key(claim: SizeF) = "real:${claim.width.roundToInt()}x${claim.height.roundToInt()}"
+
+    /** The verified size, the claim itself when probing cannot work here, or null when a probe is due. */
+    fun resolve(ctx: Context, id: Int, claim: SizeF): SizeF? {
+        val p = Store.get(ctx).raw
+        p.getString(key(claim), null)?.let { v -> return v.split('x').let { SizeF(it[0].toFloat(), it[1].toFloat()) } }
+        if (p.getBoolean("probeOff", false) || p.getInt("tries:${key(claim)}", 0) >= MAX_TRIES) return guess(ctx, claim)
+        return null
+    }
+
+    /** Best estimate before measuring: the height error is nearly constant per launcher. */
+    fun guess(ctx: Context, claim: SizeF): SizeF {
+        val p = Store.get(ctx).raw
+        val ratios = p.all.filterKeys { it.startsWith("real:") }.mapNotNull { (k, v) ->
+            val c = k.removePrefix("real:").split('x').map { it.toFloat() }
+            val r = (v as? String)?.split('x')?.map { it.toFloat() } ?: return@mapNotNull null
+            r[1] / c[1]
+        }
+        return SizeF(claim.width, claim.height * (if (ratios.isEmpty()) 1f else ratios.average().toFloat()))
+    }
+
+    private fun range(ctx: Context, claim: SizeF): Pair<Float, Float> {
+        val p = Store.get(ctx).raw
+        val lo = p.getFloat("lo:${key(claim)}", claim.height * 0.55f)
+        return lo to p.getFloat("hi:${key(claim)}", claim.height * 1.12f)
+    }
+
+    fun views(ctx: Context, id: Int, claim: SizeF, face: Bitmap): RemoteViews {
+        val p = Store.get(ctx).raw
+        val tries = "tries:${key(claim)}"
+        p.edit().putInt(tries, p.getInt(tries, 0) + 1).apply()
+        val (lo, hi) = range(ctx, claim)
+        val token = System.nanoTime().toString(36)
+        val step = (hi - lo) / (N - 1)
+        // Candidates must be a hair narrower than the view or none of them "fits".
+        return RemoteViews((0 until N).associate { i ->
+            val h = lo + step * i
+            val rv = RemoteViews(ctx.packageName, R.layout.widget_probe)
+            rv.setImageViewBitmap(R.id.face, face)
+            rv.setRemoteAdapter(R.id.probe, Intent(ctx, ProbeService::class.java).setData(
+                Uri.parse("tessera://size/$id/${claim.width}/${claim.height}/$h/$step/$token")))
+            SizeF(claim.width - 6f, h) to rv
+        })
+    }
+
+    private var settle: Job? = null
+    private val seen = LinkedHashMap<String, MutableSet<String>>()
+
+    /** Called when the launcher visits a candidate's address. */
+    @Synchronized fun visited(ctx: Context, uri: Uri) {
+        val s = uri.pathSegments
+        if (s.size < 6) return
+        val hits = seen.getOrPut(s[5]) { linkedSetOf() }
+        hits.remove(s[3]); hits += s[3]
+        settle?.cancel()
+        settle = Updater.scope.launch {
+            delay(350)
+            val store = Store.get(ctx)
+            val claim = SizeF(s[1].toFloat(), s[2].toFloat())
+            val all = synchronized(this@SizeProbe) { seen.remove(s[5]) ?: return@launch }
+            if (all.size > 5) {
+                // Newer systems resolve every candidate inside our own process. They also report honest sizes, so just stop.
+                store.raw.edit().putBoolean("probeOff", true).apply()
+            } else {
+                val h = all.last().toFloat()
+                val step = s[4].toFloat()
+                Log.d(TAG, "probe ${key(claim)}: $h..${h + step}")
+                val e = store.raw.edit().remove("tries:${key(claim)}")
+                if (step > 1.2f) e.putFloat("lo:${key(claim)}", h - 0.4f).putFloat("hi:${key(claim)}", h + step + 0.4f)
+                else e.putString(key(claim), "${claim.width}x${if (abs(h - claim.height) < 2f) claim.height else h}").remove("lo:${key(claim)}").remove("hi:${key(claim)}")
+                e.apply()
+            }
+            Updater.update(ctx, listOf(s[0].toInt()))
+        }
+    }
+}
+
+/** Never shows anything; being connected to is the message. */
+class ProbeService : RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
+        intent.data?.let { SizeProbe.visited(applicationContext, it) }
+        return object : RemoteViewsFactory {
+            override fun onCreate() = Unit
+            override fun onDataSetChanged() = Unit
+            override fun onDestroy() = Unit
+            override fun getCount() = 0
+            override fun getViewAt(position: Int): RemoteViews? = null
+            override fun getLoadingView(): RemoteViews? = null
+            override fun getViewTypeCount() = 1
+            override fun getItemId(position: Int) = position.toLong()
+            override fun hasStableIds() = true
+        }
+    }
+}

@@ -7,21 +7,34 @@ import com.aalish.tessera.core.color.WColors
 import com.aalish.tessera.core.data.Snapshot
 import com.aalish.tessera.core.draw.LiveSink
 import com.aalish.tessera.core.draw.Scene
+import com.aalish.tessera.core.model.ColorSource
 import com.aalish.tessera.core.model.PanelMode
+import com.aalish.tessera.core.model.ThemeMode
 import com.aalish.tessera.core.model.WidgetConfig
 import com.aalish.tessera.widgets.Registry
 
 /** Wallpaper facts every render needs. */
-class Ambient(val seed: Int, val dark: Boolean, val wallpaperIsLight: Boolean)
+class Ambient(
+    val seed: Int, val dark: Boolean, val wallpaperIsLight: Boolean,
+    /** The wallpaper's distinct colours, strongest first. */
+    val seeds: List<Int> = listOf(seed),
+    val systemSeed: Int = seed,
+) {
+    fun with(dark: Boolean) = Ambient(seed, dark, wallpaperIsLight, seeds, systemSeed)
+}
 
 /** Runs a widget face against a canvas. Shared by the launcher, the in-app previews and the render harness. */
 object FaceRenderer {
     fun colors(cfg: WidgetConfig, ambient: Ambient): WColors {
-        val seed = if (cfg.colors == com.aalish.tessera.core.model.ColorSource.Custom) cfg.seed else ambient.seed
+        val seed = when (cfg.colors) {
+            ColorSource.Custom -> cfg.seed
+            ColorSource.System -> ambient.systemSeed
+            ColorSource.Wallpaper -> ambient.seeds.getOrElse(cfg.slot) { ambient.seed }
+        }
         val dark = when (cfg.theme) {
-            com.aalish.tessera.core.model.ThemeMode.Auto -> ambient.dark
-            com.aalish.tessera.core.model.ThemeMode.Dark -> true
-            com.aalish.tessera.core.model.ThemeMode.Light -> false
+            ThemeMode.Auto -> ambient.dark
+            ThemeMode.Dark -> true
+            ThemeMode.Light -> false
         }
         return WColors.resolve(cfg, seed, dark, ambient.wallpaperIsLight)
     }
