@@ -82,7 +82,7 @@ internal class MoonNow(val elong: Double, val daysToFull: Double) {
 
 /** Gallery previews show a handsome gibbous moon; placed widgets show the real one. */
 internal fun Scene.moonNow(): MoonNow =
-    if (d.sample) MoonNow(128.0, (180 - 128) / 12.19) else MoonNow(moonElongation(d.now), daysUntilPhase(d.now, 180.0))
+    if (d.posed) MoonNow(128.0, (180 - 128) / 12.19) else MoonNow(moonElongation(d.now), daysUntilPhase(d.now, 180.0))
 
 // ---- drawing ---------------------------------------------------------------------------------------------------
 
@@ -179,7 +179,7 @@ val moonSpec = WidgetSpec(
     id = "moon", name = "Moon", category = Category.Weather,
     blurb = "Tonight's moon, drawn to the real phase.",
     cols = 2, rows = 2,
-    styles = listOf(StyleSpec("disc", "Moon"), StyleSpec("lit", "Lit"), StyleSpec("week", "Week ahead")),
+    styles = listOf(StyleSpec("disc", "Disc"), StyleSpec("lit", "Lit"), StyleSpec("week", "Week ahead")),
     options = listOf(OptionSpec.Toggle("south", "Southern hemisphere view", false)),
     refresh = Refresh.Hourly,
 ) {
@@ -279,7 +279,7 @@ private fun Scene.moonWeek(m: MoonNow, south: Boolean) {
     val r = min(cw * 0.42f, moonsH / 2).coerceAtLeast(6f)
     for (i in 0 until n) {
         val t = d.now.plusDays(i.toLong())
-        val e = if (d.sample) (m.elong + i * 12.19) % 360 else moonElongation(t)
+        val e = if (d.posed) (m.elong + i * 12.19) % 360 else moonElongation(t)
         val x = a.left + cw * (i + 0.5f)
         moonDisc(x, top + moonsH / 2, r, e, south, halo = false)
         text(format("EEE", t), x, a.bottom, 11.5f, if (i == 0) c.text else c.dim, Align.Center, if (i == 0) 700 else 500)

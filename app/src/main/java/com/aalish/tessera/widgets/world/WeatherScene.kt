@@ -110,7 +110,7 @@ internal fun Scene.paintSky(wx: WeatherInfo, art: RectF) {
         if (orbShown) {
             if (k.night) {
                 circle(ox, oy, r * 3.2f, 0, radial(ox, oy, r * 3.2f, WHITE.alpha(0.2f), WHITE.alpha(0.06f), WHITE.alpha(0f), stops = floatArrayOf(0.2f, 0.55f, 1f)))
-                moonDisc(ox, oy, r * 0.92f, if (d.sample) 128.0 else moonElongation(d.now), cfg.flag("south", wx.lat < 0), halo = false)
+                moonDisc(ox, oy, r * 0.92f, if (d.posed) 128.0 else moonElongation(d.now), cfg.flag("south", wx.lat < 0), halo = false)
             } else {
                 val warm = if (k.twilight) 0xFFFFC48A.toInt() else 0xFFFFF1B8.toInt()
                 val dim = if (grey) 0.45f else 1f

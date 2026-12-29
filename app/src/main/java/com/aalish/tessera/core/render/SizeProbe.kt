@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import android.util.SizeF
 import android.widget.RemoteViews
@@ -52,6 +53,13 @@ object SizeProbe {
             r[1] / c[1]
         }
         return SizeF(claim.width, claim.height * (if (ratios.isEmpty()) 1f else ratios.average().toFloat()))
+    }
+
+    /** OxygenOS and ColorOS strip the margin from single-cell widgets, so those have to bring their own. */
+    fun edgeToEdge(ctx: Context, claim: SizeF): Boolean {
+        if (claim.width > 80 || claim.height > 136 || Build.MANUFACTURER.lowercase() !in setOf("oneplus", "oppo", "realme")) return false
+        val home = ctx.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+        return home in setOf("com.android.launcher", "com.oppo.launcher", "net.oneplus.launcher")
     }
 
     private fun range(ctx: Context, claim: SizeF): Pair<Float, Float> {

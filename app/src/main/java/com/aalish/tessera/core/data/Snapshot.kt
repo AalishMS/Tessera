@@ -121,6 +121,9 @@ class Snapshot(
 ) {
     val today: LocalDate get() = now.toLocalDate()
 
+    /** Posed for a picture on a made-up date (picker images, contact sheets), so the sky may be posed too. */
+    val posed: Boolean get() = sample && now.toLocalDate() != java.time.LocalDate.now(now.zone)
+
     fun at(t: ZonedDateTime) = Snapshot(t, use24h, weekStart, battery, weather, calendar, steps, media, device, screenTime, tasks, apps, sample)
 
     /** Adds the apps a dock config names. */

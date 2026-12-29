@@ -37,6 +37,12 @@ object RemoteRenderer {
         val reported = sizesOf(ctx, cfg, options)
         if (reported.size == 1) {
             val claim = reported[0]
+            if (SizeProbe.edgeToEdge(ctx, claim)) {
+                val out = one(ctx, id, cfg, SizeProbe.guess(ctx, claim), d, state, ambient)
+                val m = (8 * ctx.resources.displayMetrics.density).toInt()
+                out.views.setViewPadding(android.R.id.background, m, m, m, m)
+                return out
+            }
             val size = SizeProbe.resolve(ctx, id, claim)
             if (BuildConfig.DEBUG) android.util.Log.d("Tessera", "#$id ${cfg.kind} reported $claim, real $size")
             if (size != null) return one(ctx, id, cfg, size, d, state, ambient)

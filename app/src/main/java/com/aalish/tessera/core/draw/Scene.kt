@@ -19,6 +19,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import com.aalish.tessera.core.color.WColors
 import com.aalish.tessera.core.color.alpha
+import com.aalish.tessera.core.color.tone
 import com.aalish.tessera.core.data.Snapshot
 import com.aalish.tessera.core.model.Action
 import com.aalish.tessera.core.model.Backdrop
@@ -102,6 +103,8 @@ class Scene(
     // ---- paint -------------------------------------------------------------------------------------------------
 
     private val shadowOn get() = c.clear && cfg.textShadow && c.dark
+    /** Only light ink needs lifting off the wallpaper; behind dark ink on a filled shape a shadow is just dirt. */
+    private fun lifted(color: Int) = shadowOn && color ushr 24 > 60 && color.tone() > 55
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG or Paint.DITHER_FLAG)
@@ -183,7 +186,7 @@ class Scene(
             it.shader = null
             it.letterSpacing = tracking ?: if (voice == Voice.Display) tr else 0f
             it.fontFeatureSettings = null
-            if (shadowOn && color ushr 24 > 60) it.setShadowLayer(max(2f, size * 0.12f), 0f, 0.6f, 0x66000000) else it.clearShadowLayer()
+            if (lifted(color)) it.setShadowLayer(max(2f, size * 0.12f), 0f, 0.6f, 0x66000000) else it.clearShadowLayer()
         }
     }
 
@@ -238,7 +241,7 @@ class Scene(
         // StaticLayout works in whole pixels, so lay out in a scaled space to keep wrapping identical everywhere.
         val k = 8f
         val p = TextPaint(setText(size * k, color, weight, voice, font, null))
-        if (shadowOn) p.setShadowLayer(size * 0.12f * k, 0f, 0.6f * k, 0x66000000)
+        if (lifted(color)) p.setShadowLayer(size * 0.12f * k, 0f, 0.6f * k, 0x66000000)
         val l = StaticLayout.Builder.obtain(t, 0, t.length, p, (width * k).toInt())
             .setAlignment(when (align) { Align.Start -> Layout.Alignment.ALIGN_NORMAL; Align.Center -> Layout.Alignment.ALIGN_CENTER; Align.End -> Layout.Alignment.ALIGN_OPPOSITE })
             .setMaxLines(maxLines).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).setLineSpacing(0f, lineHeight)
@@ -262,7 +265,7 @@ class Scene(
         for ((t, on) in parts) { val from = str.length; str.append(t); str.setSpan(android.text.style.ForegroundColorSpan(if (on) fact else rest), from, str.length, 0) }
         fun lay(sz: Float): StaticLayout {
             val p = TextPaint(setText(sz * k, fact, weight, voice, null, null))
-            if (shadowOn) p.setShadowLayer(sz * 0.12f * k, 0f, 0.6f * k, 0x66000000)
+            if (lifted(fact)) p.setShadowLayer(sz * 0.12f * k, 0f, 0.6f * k, 0x66000000)
             return StaticLayout.Builder.obtain(str, 0, str.length, p, (r.width() * k).toInt().coerceAtLeast(1)).setIncludePad(false).setLineSpacing(0f, lineHeight)
                 .setMaxLines((r.height() / (sz * lineHeight)).toInt().coerceAtLeast(1)).setEllipsize(TextUtils.TruncateAt.END).setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).build()
         }
@@ -304,7 +307,7 @@ class Scene(
         p.color = color
         p.letterSpacing = 0f
         p.shader = null
-        if (shadowOn && color ushr 24 > 60) p.setShadowLayer(max(2f, size * 0.12f), 0f, 0.6f, 0x59000000) else p.clearShadowLayer()
+        if (lifted(color)) p.setShadowLayer(max(2f, size * 0.12f), 0f, 0.6f, 0x59000000) else p.clearShadowLayer()
         // Glyphs fill a 1em box whose bottom sits on the baseline.
         canvas.drawText(String(Character.toChars(cp)), x - size / 2, y + size / 2, p)
     }
@@ -380,7 +383,7 @@ class Scene(
         val top = y + p.fontMetrics.ascent
         val half = min(x, w - x)
         val (l, r) = when (align) { Align.Start -> x to w; Align.End -> 0f to x; Align.Center -> (x - half) to (x + half) }
-        return LiveSink.Text(p24, p12, zone, ox + l * u, ox + r * u, oy + top * u, size * u, color, align, Fonts.liveLayout(f.weight, chrono, shadowOn), base, down)
+        return LiveSink.Text(p24, p12, zone, ox + l * u, ox + r * u, oy + top * u, size * u, color, align, Fonts.liveLayout(f.weight, chrono, lifted(color)), base, down)
     }
 
     /**
