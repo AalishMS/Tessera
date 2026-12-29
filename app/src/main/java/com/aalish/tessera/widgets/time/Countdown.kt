@@ -46,7 +46,7 @@ val countdownSpec = WidgetSpec(
 }
 
 /** [n] is days from today: positive ahead, negative behind. [big] is what the hero shows. */
-private class Count(val title: String, val day: LocalDate, val n: Int, val big: String, val unit: String, val short: String, val date: String, val frac: Float)
+private class Count(val title: String, val day: LocalDate, val n: Int, val big: String, val unit: String, val short: String, val date: String, val brief: String, val frac: Float)
 
 private fun Scene.count(): Count {
     // A preview has no saved date; it counts to six weeks from its own "today".
@@ -63,9 +63,13 @@ private fun Scene.count(): Count {
         when { n == 0 -> ""; n > 0 -> "${plural(a, "day")} to go"; else -> "${plural(a, "day")} since" },
         if (n == 0) "" else plural(a, "day"),
         format(if (day.year == d.today.year) "EEE d MMMM" else "d MMM yyyy", at),
+        format(if (day.year == d.today.year) "d MMM" else "MMM yyyy", at),
         frac.coerceIn(0f, 1f),
     )
 }
+
+/** The date written out, or its short form where the long one would be cut off. */
+private fun Scene.dateFor(k: Count, size: Float, room: Float) = if (measure(k.date, size) <= room) k.date else k.brief
 
 /** Title above, the number as large as the tile allows below. */
 private fun Scene.number(k: Count) {
@@ -73,7 +77,7 @@ private fun Scene.number(k: Count) {
     val ts = (s * 0.1f).coerceIn(14f, 20f)
     val th = paragraph(k.title, a.left, a.top - ts * 0.18f, if (wide) a.width() * 0.55f else a.width(), ts, weight = 600, maxLines = 2, lineHeight = 1f)
     val dated = h >= 150
-    if (dated) text(k.date, a.left + 0.5f, a.top - ts * 0.18f + th + 13, 12.5f, c.dim, maxW = a.width())
+    if (dated) text(dateFor(k, 12.5f, a.width()), a.left + 0.5f, a.top - ts * 0.18f + th + 13, 12.5f, c.dim, maxW = a.width())
     val top = a.top + th + if (dated) 24f else 6f
     val unit = k.unit.isNotEmpty()
     val us = if (s >= 180) 14.5f else 13f
@@ -113,10 +117,10 @@ private fun Scene.ringFace(k: Count) {
         val t0 = cy - (th + 32) / 2
         paragraph(k.title, tx, t0, tw, ts + 2, weight = 600, maxLines = 2, lineHeight = 1f)
         if (k.unit.isNotEmpty()) text(k.unit.replaceFirstChar { it.uppercase() }, tx, t0 + th + 13, 13f, c.accent, weight = 600, maxW = tw)
-        text(k.date, tx, t0 + th + 31, 12.5f, c.dim, maxW = tw)
+        text(dateFor(k, 12.5f, tw), tx, t0 + th + 31, 12.5f, c.dim, maxW = tw)
     } else {
         text(k.title, cx, top + dia + 10 + digitH(ts, 600, Voice.Label), ts, c.text, Align.Center, 600, maxW = a.width())
-        if (a.height() >= 150) text(k.date, cx, top + block, 12f, c.dim, Align.Center, maxW = a.width())
+        if (a.height() >= 150) text(dateFor(k, 12f, a.width()), cx, top + block, 12f, c.dim, Align.Center, maxW = a.width())
     }
 }
 
@@ -147,7 +151,7 @@ private fun Scene.ticket(k: Count) {
         val th = paragraph(k.title, 0f, 0f, tw, ts, weight = 700, maxLines = 2, lineHeight = 1f, measureOnly = true)
         val t0 = cy - (th + 19) / 2
         paragraph(k.title, r.left + m, t0, tw, ts, on, weight = 700, maxLines = 2, lineHeight = 1f)
-        text(k.date, r.left + m + 0.5f, t0 + th + 16, 12.5f, quiet, maxW = tw)
+        text(dateFor(k, 12.5f, tw), r.left + m + 0.5f, t0 + th + 16, 12.5f, quiet, maxW = tw)
         val sx = (cut + r.right) / 2
         val sw = r.right - cut - notch - 14
         val ns = fit(k.big, sw, r.height() * 0.36f, 700)
@@ -165,7 +169,7 @@ private fun Scene.ticket(k: Count) {
         val th = paragraph(k.title, 0f, 0f, tw, ts, weight = 700, maxLines = 2, lineHeight = 1f, measureOnly = true)
         val t0 = (r.top + cut) / 2 - (th + if (dated) 17f else 0f) / 2
         paragraph(k.title, r.left + m, t0, tw, ts, on, weight = 700, maxLines = 2, lineHeight = 1f)
-        if (dated) text(k.date, r.left + m + 0.5f, t0 + th + 15, 12.5f, quiet, maxW = tw)
+        if (dated) text(dateFor(k, 12.5f, tw), r.left + m + 0.5f, t0 + th + 15, 12.5f, quiet, maxW = tw)
         val unit = k.unit.isNotEmpty()
         val stub = r.bottom - cut
         val us = 12.5f
@@ -200,7 +204,7 @@ private fun Scene.poster(k: Count) {
     val line = if (k.n == 0) "Today" else "${k.big} ${k.unit}"
     val ls = if (s >= 180) 15f else 13.5f
     text(line, a.left + 0.5f, a.top + th + ls * 0.9f, ls, c.accent, weight = 700, maxW = a.width())
-    if (h >= 150) text(k.date, a.left + 0.5f, a.top + th + ls * 0.9f + 18, 12.5f, c.dim, maxW = a.width())
+    if (h >= 150) text(dateFor(k, 12.5f, a.width()), a.left + 0.5f, a.top + th + ls * 0.9f + 18, 12.5f, c.dim, maxW = a.width())
 }
 
 /** A strip: the number, then what it counts. */

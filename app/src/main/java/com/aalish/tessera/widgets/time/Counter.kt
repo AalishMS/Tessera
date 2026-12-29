@@ -69,7 +69,8 @@ private fun Scene.stepper(k: Counter) {
         if (label) text(k.title, cx, top + dh + 16, 12f, c.dim, Align.Center, maxW = room)
         return
     }
-    val br = (s * 0.13f).coerceIn(19f, 28f)
+    // Two buttons always fit side by side, even one column wide.
+    val br = min((s * 0.13f).coerceIn(19f, 28f), (a.width() - 6) / 4)
     if (named) text(k.title, cx, a.top + 12, 14.5f, c.dim, Align.Center, 600, maxW = a.width())
     val top = a.top + if (named) 22f else 0f
     val ns = fit(k.big, a.width(), (a.bottom - br * 2 - 12 - top) * 0.72f, 700)
@@ -98,7 +99,7 @@ private fun Scene.tally(k: Counter) {
     val br = 13f
     if (head) {
         if (k.title.isNotEmpty()) text(k.title, a.left + 0.5f, a.top + 11, 13.5f, c.dim, weight = 600, maxW = a.width() * 0.6f)
-        text(k.big, a.right, a.top + 12, 17f, c.text, Align.End, 700, Voice.Display)
+        text(k.big, a.right, a.top + 12, 17f, c.text, Align.End, 700, Voice.Label)
     }
     val r = RectF(a.left, a.top + if (head) 24f else 0f, a.right - br * 2 - 8, a.bottom)
     round("remove", a.right - br, a.bottom - br, br, c.tile, c.text, k.minus)

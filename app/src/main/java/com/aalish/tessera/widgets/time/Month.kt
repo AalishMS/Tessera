@@ -93,7 +93,11 @@ private fun Scene.monthGrid(r: RectF, numbers: Boolean) {
     val cw = (r.width() - wn) / 7
     val head = if (r.height() / (rows + 1) >= 19) 20f else 15f
     val ch = min((r.height() - head) / rows, cw * 1.5f)
-    val top = r.top + (r.height() - head - ch * rows) / 2 + head
+    // A tall, narrow widget has room left under the grid: the grid moves up and today's plans go beneath it.
+    val spare = r.height() - head - ch * rows
+    val notes = spare >= 46
+    val top = r.top + head + if (notes) 2f else spare / 2
+    if (notes) todayNotes(RectF(r.left, top + ch * rows + 12, r.right, r.bottom - 4))
     val fs = min(cw * 0.5f, ch * 0.56f).coerceIn(11f, 17f)
     for (i in 0 until 7) {
         val (ch0, now) = initial(i)
@@ -133,6 +137,33 @@ private fun Scene.monthGrid(r: RectF, numbers: Boolean) {
                 else -> circle(x, y, rad, c.track)
             }
         }
+    }
+}
+
+/** What is still to come today, one line each, under a hairline. Says nothing when the calendar cannot be read. */
+private fun Scene.todayNotes(r: RectF) {
+    val events = d.calendar ?: return
+    val zone = d.now.zone
+    val today = events.filter {
+        val day = Instant.ofEpochMilli(it.begin).atZone(if (it.allDay) ZoneOffset.UTC else zone).toLocalDate()
+        day == d.today && (it.allDay || it.end > nowMs)
+    }.sortedBy { if (it.allDay) Long.MIN_VALUE else it.begin }
+    rect(RectF(r.left + 2, r.top, r.right - 2, r.top + 1), c.track, 0.5f)
+    val rowH = 21f
+    val n = min(today.size, ((r.height() - 8) / rowH).toInt())
+    if (n <= 0) {
+        if (r.height() >= 28) text(if (today.isEmpty()) "Nothing else today" else plural(today.size, "event") + " today", r.left + 2, r.top + 23, 12.5f, c.dim, maxW = r.width() - 4)
+        return
+    }
+    for (i in 0 until n) {
+        val e = today[i]
+        val y = r.top + 8 + rowH * (i + 0.5f)
+        circle(r.left + 5, y, 3f, e.color)
+        val at = Instant.ofEpochMilli(e.begin).atZone(zone)
+        val time = when { e.allDay -> ""; d.use24h -> format("HH:mm", at); else -> format(if (at.minute == 0) "h a" else "h:mm", at) }
+        val tw = if (time.isNotEmpty() && r.width() >= 120) textMid(time, r.right - 2, y, 11.5f, c.dim, Align.End) + 8 else 0f
+        textMid(e.title, r.left + 14, y, 12.5f, c.text, weight = 500, maxW = r.width() - 16 - tw)
+        tap(RectF(r.left, y - rowH / 2, r.right, y + rowH / 2), Action.CalendarEvent(e.id, e.begin, e.end), 8f)
     }
 }
 

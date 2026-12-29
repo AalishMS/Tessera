@@ -36,6 +36,7 @@ val progressSpec = WidgetSpec(
     when {
         w < 100 && h < 130 -> cell(ps.first())
         h < 120 -> strip(ps)
+        w < 100 && style != "rings" -> column(ps)
         ps.size == 1 && style != "rings" -> solo(ps.first())
         style == "rings" -> rings(ps, a)
         style == "segments" -> segments(ps, a)
@@ -77,18 +78,23 @@ private fun Scene.periods(): List<Period> {
     return out
 }
 
+/** Decorative display fonts only carry a number once it is large; small figures use the label face. */
+private fun numberVoice(size: Float) = if (size < 22f) Voice.Label else Voice.Display
+
 private fun Scene.percentWidth(frac: Float, size: Float, weight: Int = 700): Float =
-    measure("${(frac * 100).toInt()}", size, weight, Voice.Display) + size * 0.05f + measure("%", size * 0.6f, weight, Voice.Display)
+    measure("${(frac * 100).toInt()}", size, weight, numberVoice(size)) + size * 0.05f + measure("%", size * 0.6f, weight, Voice.Label)
 
 /** A whole percentage with a smaller sign, centred on [mid]. Returns its width. */
 private fun Scene.percent(x: Float, mid: Float, frac: Float, size: Float, color: Int, align: Align = Align.Start, weight: Int = 700): Float {
     val num = "${(frac * 100).toInt()}"
-    val nw = measure(num, size, weight, Voice.Display)
+    val v = numberVoice(size)
+    val nw = measure(num, size, weight, v)
     val total = percentWidth(frac, size, weight)
     val left = when (align) { Align.Start -> x; Align.Center -> x - total / 2; Align.End -> x - total }
-    val base = mid + digitH(size, weight) / 2
-    text(num, left, base, size, color, Align.Start, weight, Voice.Display)
-    text("%", left + nw + size * 0.05f, base, size * 0.6f, color, Align.Start, weight, Voice.Display)
+    val base = mid + digitH(size, weight, v) / 2
+    text(num, left, base, size, color, Align.Start, weight, v)
+    // The sign is always small, so it is always in the label face.
+    text("%", left + nw + size * 0.05f, base, size * 0.6f, color, Align.Start, weight, Voice.Label)
     return total
 }
 
@@ -284,6 +290,26 @@ private fun Scene.strip(ps: List<Period>) {
             val bar = RectF(x, top + block - gh, x + cw, top + block)
             if (style == "segments" && cw / p.segs >= 2.4f) pieces(p, bar) else thinBar(p, bar)
         }
+    }
+}
+
+/** One column wide: the periods stacked, each a number, its name and a thin bar, so none goes unlabelled. */
+private fun Scene.column(ps: List<Period>) {
+    val a = area
+    val n = min(ps.size, max(1, (a.height() / 56f).toInt()))
+    val rowH = min(a.height() / n, 76f)
+    val top0 = a.centerY() - rowH * n / 2
+    val ns = 19f
+    val dh = digitH(ns, 700)
+    val gh = if (style == "segments") 8f else 5f
+    val block = dh + 15f + 8 + gh
+    for (i in 0 until n) {
+        val p = ps[i]
+        val top = top0 + rowH * i + (rowH - block) / 2
+        percent(a.left - ns * 0.03f, top + dh / 2, p.frac, ns, c.text)
+        text(p.short, a.left + 0.5f, top + dh + 14.5f, 11.5f, c.dim, maxW = a.width())
+        val bar = RectF(a.left, top + block - gh, a.right, top + block)
+        if (style == "segments" && a.width() / p.segs >= 2.4f) pieces(p, bar) else thinBar(p, bar)
     }
 }
 

@@ -117,7 +117,10 @@ private fun Scene.rows(cities: List<City>) {
     val cw = (a.width() - colGap * (cols - 1)) / cols
     val narrow = cw < 150
     val perCol = min(ceil(cities.size / cols.toFloat()).toInt(), max(1, (a.height() / (if (narrow) 46f else 38f)).toInt()))
-    val rowH = min(a.height() / perCol, if (narrow) 62f else 64f)
+    // A large widget gets taller rows and larger type rather than the same list adrift in the middle.
+    val kw = (cw / 250f).coerceIn(1f, 1.4f)
+    val rowH = min(a.height() / perCol, if (narrow) 62f else 66f * kw)
+    val k = min(rowH / 60f, kw).coerceAtLeast(1f)
     val top = a.top + (a.height() - rowH * perCol) / 2
     val shown = cities.take(perCol * cols)
     shown.forEachIndexed { i, city ->
@@ -140,18 +143,20 @@ private fun Scene.rows(cities: List<City>) {
         val icon = cw >= 190
         var tx = x
         if (icon) {
-            val ir = min(15f, rowH * 0.3f)
+            val ir = min(15f * k, rowH * 0.3f)
             circle(x + ir, mid, ir, if (city.day) c.soft else c.tile)
             icon(if (city.day) "light_mode" else "dark_mode", x + ir, mid, ir * 1.15f, if (city.day) c.onSoft else c.dim, true)
             tx = x + ir * 2 + 11
         }
         // The name is never cut to make room for the time: the time gives way first.
-        val nameW = min(max(measure(city.name, 15f, 600), if (two) measure(city.note, 12f) else 0f), (x + cw - tx) * 0.62f)
-        val ts = min(fitClock(p, x + cw - tx - nameW - 10, rowH * 0.36f, 600), 30f)
+        val ns = 15f * k
+        val qs = 12f * min(k, 1.2f)
+        val nameW = min(max(measure(city.name, ns, 600), if (two) measure(city.note, qs) else 0f), (x + cw - tx) * 0.62f)
+        val ts = min(fitClock(p, x + cw - tx - nameW - 10, rowH * 0.36f, 600), 30f * k)
         val room = x + cw - tx - clockWidth(p, ts, 600) - 8
         if (two) {
-            text(city.name, tx, mid - 2.5f, 15f, c.text, weight = 600, maxW = room)
-            text(city.note, tx, mid + 13f, 12f, c.dim, maxW = room)
+            text(city.name, tx, mid - 2.5f * k, ns, c.text, weight = 600, maxW = room)
+            text(city.note, tx, mid + 13f * k, qs, c.dim, maxW = room)
         } else textMid(city.name, tx, mid, 14.5f, c.text, weight = 600, maxW = room)
         clockMid("HH:mm", "h:mm", x + cw, mid, ts, c.text, Align.End, 600, zone = city.zone)
     }

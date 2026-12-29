@@ -16,6 +16,7 @@ import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.ceil
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -84,7 +85,7 @@ private fun Scene.head(hb: Habit, a: RectF, streak: Boolean = true): Float {
     icon(hb.icon, a.left + 9, mid, 20f, c.accent, true)
     var right = a.right
     if (streak && hb.streak > 0 && a.width() >= 110) {
-        val nw = textMid("${hb.streak}", a.right, mid, 15.5f, c.text, Align.End, 700, Voice.Display)
+        val nw = textMid("${hb.streak}", a.right, mid, 15.5f, c.text, Align.End, 700, Voice.Label)
         icon("local_fire_department", a.right - nw - 10, mid, 16f, c.accent, true)
         right = a.right - nw - 24
     }
@@ -102,12 +103,21 @@ private fun Scene.heat(hb: Habit, r: RectF) {
     val across = (r.width() - gap * 6) / 7
     // Columns of weeks unless the widget is tall enough that rows of weeks give the finer grid.
     val columns = down <= across || across < 8f
-    val cell = min(if (columns) down else across, 30f)
     val long = if (columns) r.width() else r.height()
-    val weeks = ((long + gap) / (cell + gap)).toInt().coerceAtLeast(1)
+    val across7 = if (columns) r.height() else r.width()
+    val full = min(if (columns) down else across, 48f)
+    // As many weeks as fit, or one more with slightly smaller cells: whichever leaves the same gap both ways.
+    val fits = ((long + gap) / (full + gap)).toInt().coerceAtLeast(1)
+    fun cellFor(n: Int) = min(full, (long - gap * (n - 1)) / n)
+    fun uneven(n: Int): Float {
+        val cl = cellFor(n)
+        return abs((if (n > 1) (long - n * cl) / (n - 1) else 0f) - (across7 - cl * 7) / 6)
+    }
+    val weeks = if (uneven(fits + 1) < uneven(fits) && cellFor(fits + 1) >= 8f) fits + 1 else fits
+    val cell = cellFor(weeks)
     // Spread so the grid meets both edges, but never so far that it falls apart.
     val step = cell + if (weeks > 1) min((long - weeks * cell) / (weeks - 1), cell * 0.6f) else 0f
-    val short = cell + min(((if (columns) r.height() else r.width()) - cell * 7) / 6, cell * 0.6f)
+    val short = cell + min((across7 - cell * 7) / 6, cell * 0.6f)
     val today = d.today
     val start = today.minusDays(((today.dayOfWeek.value - d.weekStart + 7) % 7).toLong())
     val rad = cell * 0.28f
@@ -169,7 +179,9 @@ private fun Scene.sevenDays(hb: Habit, r: RectF) {
     val x = r.left + dd / 2 + stepX * 3
     val y = top + bh + gap + dd / 2
     circle(x, y, dd / 2, c.soft)
-    textMid("${hb.streak}", x, y, fit("${hb.streak}", dd * 0.6f, dd * 0.4f, 700), c.onSoft, Align.Center, 700, Voice.Display)
+    // A small count stays in the label face: decorative display fonts fall apart at this size.
+    val ss = fit("${hb.streak}", dd * 0.6f, dd * 0.4f, 700)
+    textMid("${hb.streak}", x, y, ss, c.onSoft, Align.Center, 700, if (ss < 18f) Voice.Label else Voice.Display)
     icon("local_fire_department", x, y + dd / 2 + 10.5f, 14f, c.accent, true)
 }
 

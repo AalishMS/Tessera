@@ -46,9 +46,9 @@ val yearDotsSpec = WidgetSpec(
         // One quiet line under the field: the year, and the count.
         val base = a.bottom - 1
         val year = "${today.year}"
-        val both = measure(year, 15f, 700, Voice.Display) + measure(count, 12.5f) + 12 <= a.width()
+        val both = measure(year, 15f, 700, Voice.Label) + measure(count, 12.5f) + 12 <= a.width()
         if (both) {
-            text(year, a.left, base, 15f, c.text, Align.Start, 700, Voice.Display)
+            text(year, a.left, base, 15f, c.text, Align.Start, 700, Voice.Label)
             text(count, a.right, base, 12.5f, c.dim, Align.End)
         } else {
             text(count, a.left, base, 12.5f, c.dim, maxW = a.width())

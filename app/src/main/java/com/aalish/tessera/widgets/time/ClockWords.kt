@@ -109,9 +109,13 @@ private fun Scene.exact() {
     }
     val part = when (t.hour) { in 5..11 -> "in the morning"; in 12..16 -> "in the afternoon"; in 17..20 -> "in the evening"; else -> "at night" }
     val both = "$hour $mins"
-    if (wide && h < 112 && fit(both, a.width(), 1e6f, 600) >= a.height() * 0.42f) {
+    // Measured as it is drawn: each word in its own weight, in the display face.
+    val line100 = measure(hour, 100f, 700, Voice.Display) + measure(" ", 100f, 600, Voice.Display) + measure(mins, 100f, 400, Voice.Display)
+    // A hair under the full width: a line that fits exactly is cut with an ellipsis by rounding.
+    val lineFit = a.width() / line100 * 98f
+    if (wide && h < 112 && lineFit >= a.height() * 0.42f) {
         // One line: the hour, then the minutes after it.
-        val size = min(fit(both, a.width(), a.height() * 0.5f, 600), a.height() * 0.62f)
+        val size = min(min(lineFit, fit(both, 1e6f, a.height() * 0.5f, 600)), a.height() * 0.62f)
         val x = a.left + text(hour, a.left, cy + digitH(size, 700) / 2, size, c.accent, weight = 700, voice = Voice.Display) + measure(" ", size, 600, Voice.Display)
         text(mins, x, cy + digitH(size, 700) / 2, size, c.text, weight = 400, voice = Voice.Display, maxW = a.right - x)
         return

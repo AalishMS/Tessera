@@ -79,7 +79,7 @@ private fun Scene.wave(wt: Water) {
         path(surface(2.9f, amp * 1.5f, max(w / 1.25f, 110f)), c.accent.alpha(0.34f))
         path(body, c.accent)
     }
-    val br = if (s >= 190) 19f else 16.5f
+    val br = min(if (s >= 190) 19f else 16.5f, (a.width() - 6) / 4)
     val named = a.height() >= 130
     val big = "${wt.n}"
     val room = a.height() - (if (named) 24f else 0f) - br * 2 - 16
@@ -99,8 +99,9 @@ private fun Scene.wave(wt: Water) {
         circle(a.right - br, a.bottom - br, br, bg)
         icon("add", a.right - br, a.bottom - br, br * 1.15f, on)
     }
-    tap(RectF(a.left - 4, a.bottom - br * 2 - 4, a.left + br * 2 + 4, a.bottom + 4), wt.minus, br + 4)
-    tap(RectF(a.right - br * 2 - 4, a.bottom - br * 2 - 4, a.right + 4, a.bottom + 4), wt.plus, br + 4)
+    val reach = min(4f, (a.width() - br * 4) / 2)
+    tap(RectF(a.left - 4, a.bottom - br * 2 - 4, a.left + br * 2 + reach, a.bottom + 4), wt.minus, br + 4)
+    tap(RectF(a.right - br * 2 - reach, a.bottom - br * 2 - 4, a.right + 4, a.bottom + 4), wt.plus, br + 4)
     val n = canvas.save()
     canvas.clipOutPath(body)
     content(c.text, c.dim, c.tile)
