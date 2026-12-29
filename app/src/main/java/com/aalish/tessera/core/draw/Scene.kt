@@ -23,6 +23,7 @@ import com.aalish.tessera.core.data.Snapshot
 import com.aalish.tessera.core.model.Action
 import com.aalish.tessera.core.model.Backdrop
 import com.aalish.tessera.core.model.PanelShape
+import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.WidgetConfig
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -44,8 +45,8 @@ import kotlin.math.min
  * shrink it below 11 units.
  *
  * The same code runs for in-app previews and for the home screen. On the home screen [sink] is set and
- * the "live" calls ([clock], [analog], [chrono], [motion], [list], [tap]) become native views on top of
- * the bitmap; in previews they are simply drawn. Live items always sit above everything drawn.
+ * the "live" calls ([analog], [chrono], [motion], [list], [tap], and [clock] with the system font) become
+ * native views on top of the bitmap; in previews they are simply drawn. Live items sit above everything drawn.
  */
 class Scene(
     val ctx: Context,
@@ -304,42 +305,51 @@ class Scene(
         return fit(widest, maxW, maxH, weight, voice, font)
     }
 
+    /** How soon time text drawn by this scene goes stale. The updater reads it to plan the next redraw. */
+    var pace: Refresh = Refresh.Daily
+        private set
+
     /**
-     * Time or date text that updates itself. Patterns follow SimpleDateFormat ("HH:mm", "h:mm", "EEEE", "d MMMM").
+     * Current time or date text. Patterns follow SimpleDateFormat ("HH:mm", "h:mm", "EEEE", "d MMMM").
      * Position it like [text]: [y] is the baseline and [x] the start, centre or end. Size it with [fitClock].
-     * Not affected by canvas rotation or clipping on the home screen.
+     * The widget is redrawn when the text changes, so a face needs no [Refresh] of its own for it. With the
+     * system font it becomes a native ticking view instead, which ignores canvas rotation and clipping.
      */
     fun clock(
         p24: String, p12: String, x: Float, y: Float, size: Float, color: Int = c.text, align: Align = Align.Start,
         weight: Int = 500, voice: Voice = Voice.Display, zone: ZoneId? = null, font: String? = null,
     ) {
         val k = sink
-        if (k == null || d.sample) {
+        val native = (font ?: cfg.font) == Fonts.SYSTEM
+        if (k == null || d.sample || !native) {
             val at = if (zone != null) d.now.withZoneSameInstant(zone) else d.now
-            text(format(hourPattern(p24, p12), at), x, y, size, color, align, weight, voice, font = font, tracking = liveTracking(voice, font))
+            val pattern = hourPattern(p24, p12)
+            val need = when { pattern.contains('m') || pattern.contains('s') -> Refresh.Minute; pattern.any { it in "HhKka" } -> Refresh.Hourly; else -> Refresh.Daily }
+            if (need > pace) pace = need
+            text(format(pattern, at), x, y, size, color, align, weight, voice, font = font)
             return
         }
-        k.texts += liveText(p24, p12, zone?.id, x, y, size, color, align, weight, voice, font)
+        k.texts += liveText(p24, p12, zone?.id, x, y, size, color, align, weight, false, 0, false)
     }
 
-    private fun liveTracking(voice: Voice, font: String?): Float =
-        (if (font != null) Fonts.family(font) else if (voice == Voice.Display) Fonts.family(cfg.font) else Fonts.labelFamily(cfg.font)).tracking
-
-    private fun liveText(p24: String?, p12: String?, zone: String?, x: Float, y: Float, size: Float, color: Int, align: Align, weight: Int, voice: Voice, font: String?, chrono: Boolean = false, base: Long = 0, down: Boolean = false): LiveSink.Text {
-        val (f, _) = face(voice, weight, font)
-        val p = setText(size, color, weight, voice, font, liveTracking(voice, font))
+    private fun liveText(p24: String?, p12: String?, zone: String?, x: Float, y: Float, size: Float, color: Int, align: Align, weight: Int, chrono: Boolean, base: Long, down: Boolean): LiveSink.Text {
+        val fam = Fonts.family(Fonts.SYSTEM)
+        val f = Fonts.face(fam, if (cfg.weight != 0) cfg.weight else weight)
+        val p = setText(size, color, f.weight, Voice.Label, Fonts.SYSTEM, fam.tracking)
         val top = y + p.fontMetrics.ascent
         val half = min(x, w - x)
         val (l, r) = when (align) { Align.Start -> x to w; Align.End -> 0f to x; Align.Center -> (x - half) to (x + half) }
-        val layout = if (chrono) (if (shadowOn) f.chronoShadow else f.chrono) else (if (shadowOn) f.clockShadow else f.clock)
-        return LiveSink.Text(p24, p12, zone, ox + l * u, ox + r * u, oy + top * u, size * u, color, align, layout, base, down)
+        return LiveSink.Text(p24, p12, zone, ox + l * u, ox + r * u, oy + top * u, size * u, color, align, Fonts.liveLayout(f.weight, chrono, shadowOn), base, down)
     }
 
-    /** Running mm:ss timer. [endOrStart] is SystemClock.elapsedRealtime() at zero. When not [running], draws [idle] as plain text. */
+    /**
+     * Running mm:ss timer in the system font (the only kind that can count seconds natively).
+     * [endOrStart] is SystemClock.elapsedRealtime() at zero. When not [running], draws [idle] in the user's font.
+     */
     fun chrono(endOrStart: Long, countDown: Boolean, running: Boolean, idle: String, x: Float, y: Float, size: Float, color: Int = c.text, align: Align = Align.Center, weight: Int = 500, voice: Voice = Voice.Display) {
         val k = sink
-        if (k == null || !running || d.sample) { text(idle, x, y, size, color, align, weight, voice, tracking = liveTracking(voice, null)); return }
-        k.texts += liveText(null, null, null, x, y, size, color, align, weight, voice, null, true, endOrStart, countDown)
+        if (k == null || !running || d.sample) { text(idle, x, y, size, color, align, weight, voice); return }
+        k.texts += liveText(null, null, null, x, y, size, color, align, weight, true, endOrStart, countDown)
     }
 
     /**

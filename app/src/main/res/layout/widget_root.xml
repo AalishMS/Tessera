@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- android:id/background stops Android 12 launchers from cropping our own panel shapes. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/no_outline"
+    android:clipToOutline="true"
+    android:clipChildren="false">
+    <ImageView
+        android:id="@+id/face"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="yes"
+        android:scaleType="fitXY" />
+    <FrameLayout
+        android:id="@+id/live"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+</FrameLayout>

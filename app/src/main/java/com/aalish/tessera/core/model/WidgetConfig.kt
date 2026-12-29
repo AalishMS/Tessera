@@ -3,7 +3,7 @@ package com.aalish.tessera.core.model
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-@Serializable enum class ColorSource(val label: String) { Wallpaper("Wallpaper"), Custom("Custom") }
+@Serializable enum class ColorSource(val label: String) { Wallpaper("Wallpaper"), System("System accent"), Custom("Custom") }
 
 @Serializable enum class PaletteStyle(val label: String) {
     Tonal("Tonal"), Vibrant("Vibrant"), Expressive("Expressive"), Faithful("True"), Muted("Muted"), Mono("Mono")
@@ -26,6 +26,8 @@ data class WidgetConfig(
     val style: String = "",
     val colors: ColorSource = ColorSource.Wallpaper,
     val seed: Int = 0xFF4F7CFF.toInt(),
+    /** Which of the wallpaper's colours to follow, strongest first. */
+    val slot: Int = 0,
     val palette: PaletteStyle = PaletteStyle.Tonal,
     val theme: ThemeMode = ThemeMode.Auto,
     val backdrop: Backdrop = Backdrop.Solid,
