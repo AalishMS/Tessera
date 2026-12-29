@@ -114,7 +114,7 @@ internal fun Scene.moonDisc(x: Float, y: Float, r: Float, elong: Double, south: 
     val white = 0xFFFFFFFF.toInt()
     if (halo && !lightBehind && r >= 12f) {
         val k = moonLit(elong).toFloat()
-        circle(x, y, r * 1.6f, 0, radial(x, y, r * 1.6f, white.alpha(0.16f * k), white.alpha(0.06f * k), white.alpha(0f), stops = floatArrayOf(0.6f, 0.78f, 1f)))
+        circle(x, y, r * 1.34f, 0, radial(x, y, r * 1.34f, white.alpha(0.2f * k), white.alpha(0.07f * k), white.alpha(0f), stops = floatArrayOf(0.74f, 0.86f, 1f)))
     }
     val n = canvas.save()
     if (south) canvas.rotate(180f, x, y)
@@ -125,8 +125,8 @@ internal fun Scene.moonDisc(x: Float, y: Float, r: Float, elong: Double, south: 
         for (m in MARIA) {
             val mx = x + m.x * r
             val my = y + m.y * r
-            val mr = m.r * r * 1.25f
-            circle(mx, my, mr, 0, radial(mx, my, mr, sea.alpha(m.a), sea.alpha(m.a * 0.85f), sea.alpha(0f), stops = floatArrayOf(0f, 0.6f, 1f)))
+            val mr = m.r * r * 1.5f
+            circle(mx, my, mr, 0, radial(mx, my, mr, sea.alpha(m.a * 0.9f), sea.alpha(m.a * 0.55f), sea.alpha(0f), stops = floatArrayOf(0f, 0.5f, 1f)))
         }
         if (r >= 16f) {
             for (m in RAYS) {
@@ -190,8 +190,8 @@ val moonSpec = WidgetSpec(
     val a = box
     when {
         // Too small for words: the moon alone says it.
-        s < 100 || (a.height() < 96 && a.width() < 150) -> moonDisc(cx, cy, min(a.width(), a.height()) / 2, m.elong, south)
-        style == "week" && a.width() >= 120 -> moonWeek(m, south)
+        s < 64 || (w < 110 && h < 150) -> moonDisc(cx, cy, min(a.width(), a.height()) / 2, m.elong, south)
+        style == "week" && a.width() >= 96 && a.height() >= 70 -> moonWeek(m, south)
         a.height() < 100 || (wide && a.height() < 150) -> moonRow(m, south, lit = style == "lit")
         style == "lit" -> moonLitFace(m, south)
         else -> moonHero(m, south)
@@ -213,12 +213,14 @@ private fun Scene.moonHero(m: MoonNow, south: Boolean) {
         text(m.untilFull, x, top + ph + 8 + 31, 14f, c.dim, maxW = tw)
         return
     }
-    val textH = if (a.height() >= 150) 40f else 20f
-    val r = min(a.width(), a.height() - textH - 8) / 2
-    val top = a.top + (a.height() - textH - 8 - r * 2) / 2
+    val two = a.height() >= 150
+    val ph = paragraph(m.name, 0f, 0f, a.width(), 15f, align = Align.Center, weight = 600, maxLines = 2, lineHeight = 1.15f, measureOnly = true)
+    val textH = ph + if (two) 20f else 0f
+    val r = min(a.width(), a.height() - textH - 10) / 2
+    val top = a.top + (a.height() - textH - 10 - r * 2) / 2
     moonDisc(cx, top + r, r, m.elong, south)
-    text(m.name, cx, a.bottom - textH + 14, 15f, align = Align.Center, weight = 600, maxW = a.width())
-    if (textH > 30) text("${m.percent}% lit", cx, a.bottom, 12.5f, c.dim, Align.Center, maxW = a.width())
+    paragraph(m.name, a.left, a.bottom - textH - 2, a.width(), 15f, align = Align.Center, weight = 600, maxLines = 2, lineHeight = 1.15f)
+    if (two) text("${m.percent}% lit", cx, a.bottom, 12.5f, c.dim, Align.Center, maxW = a.width())
 }
 
 /** Illumination as the headline number, the moon as a small companion. */
@@ -232,7 +234,7 @@ private fun Scene.moonLitFace(m: MoonNow, south: Boolean) {
     val lines = if (a.height() >= 130) 2 else 1
     val base = a.bottom - (if (lines == 2) 40f else 21f)
     valueUnit(num, "%", a.left - size * 0.03f, base, size, weight = 600, unitScale = 0.4f)
-    text(m.name, a.left, a.bottom - (if (lines == 2) 18f else 0f), 14.5f, weight = 600, maxW = a.width())
+    text(m.name, a.left, a.bottom - (if (lines == 2) 18f else 0f), shrink(m.name, a.width(), 14.5f, 600), weight = 600, maxW = a.width())
     if (lines == 2) text(m.untilFull, a.left, a.bottom, 12.5f, c.dim, maxW = a.width())
     text("Lit", a.left, base - digitH(size, 600) - 9, 12.5f, c.dim)
 }
@@ -258,22 +260,24 @@ private fun Scene.moonRow(m: MoonNow, south: Boolean, lit: Boolean) {
 /** The coming days side by side, today first. */
 private fun Scene.moonWeek(m: MoonNow, south: Boolean) {
     val a = box
-    val n = (a.width() / 40f).toInt().coerceIn(3, 7)
+    val n = (a.width() / 33f).toInt().coerceIn(3, 7)
     val cw = a.width() / n
     val head = a.height() >= 130
-    val rowH = if (head) min(a.height() * 0.5f, 92f) else a.height()
-    val rowTop = a.bottom - rowH
-    val r = min(cw * 0.4f, (rowH - 22) / 2).coerceAtLeast(6f)
+    var top = a.top
     if (head) {
-        val size = fit(m.name, a.width(), min(18f, (a.height() - rowH) * 0.3f), 600)
-        text(m.name, a.left, a.top + digitH(size, 600) + 2, size, weight = 600, voice = Voice.Display, maxW = a.width())
-        text("${m.percent}% lit, ${m.untilFull.replaceFirstChar { it.lowercase() }}", a.left, a.top + digitH(size, 600) + 22, 12.5f, c.dim, maxW = a.width())
+        val size = min(shrink(m.name, a.width(), 19f, 600, Voice.Display, 13f), 19f)
+        text(m.name, a.left, a.top + 15, size, weight = 600, voice = Voice.Display, maxW = a.width())
+        val sub = "${m.percent}% lit, ${m.untilFull.replaceFirstChar { it.lowercase() }}"
+        text(if (measure(sub, 12.5f) <= a.width()) sub else m.untilFull, a.left, a.top + 34, 12.5f, c.dim, maxW = a.width())
+        top = a.top + 44
     }
+    val moonsH = a.bottom - 20 - top
+    val r = min(cw * 0.42f, moonsH / 2).coerceAtLeast(6f)
     for (i in 0 until n) {
         val t = d.now.plusDays(i.toLong())
         val e = if (d.sample) (m.elong + i * 12.19) % 360 else moonElongation(t)
         val x = a.left + cw * (i + 0.5f)
-        moonDisc(x, rowTop + (rowH - 20) / 2, r, e, south, halo = false)
-        text(if (i == 0) "Now" else format("EEE", t), x, a.bottom, 11.5f, if (i == 0) c.text else c.dim, Align.Center, if (i == 0) 600 else 500)
+        moonDisc(x, top + moonsH / 2, r, e, south, halo = false)
+        text(if (i == 0) "Now" else format("EEE", t), x, a.bottom, 11.5f, if (i == 0) c.text else c.dim, Align.Center, if (i == 0) 700 else 500)
     }
 }

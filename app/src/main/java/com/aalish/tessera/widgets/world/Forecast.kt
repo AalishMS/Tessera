@@ -66,7 +66,9 @@ private fun Scene.curveFace(wx: WeatherInfo) {
         val t = deg(wx.temp)
         val tw = text(t, a.left, a.top + 17, 24f, weight = 600, voice = Voice.Display)
         val hw = if (a.width() >= 220) hiLo(wx, a.right, a.top + 16, 13f, Align.End) else 0f
-        text(wx.sky.label, a.left + tw + 9, a.top + 16, 14f, c.dim, weight = 500, maxW = a.width() - tw - hw - 22)
+        val room = a.width() - tw - hw - 22
+        if (measure(wx.sky.label, 14f) <= room) text(wx.sky.label, a.left + tw + 9, a.top + 16, 14f, c.dim, weight = 500)
+        else if (hw == 0f) skyIcon(wx.sky, wx.day, a.right - 13, a.top + 9, 28f)
     }
     curve(wx, RectF(a.left, a.top + if (head) 32f else 0f, a.right, a.bottom), if (a.width() < 200) min(hours, 12) else hours, labels = true, icons = a.height() >= 210)
 }
@@ -75,7 +77,7 @@ private fun Scene.curve(wx: WeatherInfo, r: RectF, hours: Int, labels: Boolean, 
     val pts = wx.hours.take(hours + 1)
     val n = pts.size
     if (n < 2 || r.width() < 20) return
-    val inset = if (labels) 13f else 3f
+    val inset = if (labels) 19f else 3f
     val plot = RectF(r.left + inset, r.top + (if (labels) 20f else 2f) + (if (icons) 30f else 0f), r.right - inset, r.bottom - if (labels) 19f else 2f)
     val lo = pts.minOf { it.temp }
     val hi = pts.maxOf { it.temp }
@@ -137,7 +139,7 @@ internal fun Scene.weekRows(wx: WeatherInfo, r: RectF) {
         val y = top + rh * (i + 0.5f)
         textMid(dayLabel(i, dp.date), r.left, y, fs, if (i == 0) c.text else c.dim, weight = if (i == 0) 700 else 500, maxW = r.width() * 0.4f)
         var x = r.left + dayW
-        if (r.width() >= 120) { skyIcon(dp.sky, true, x + isz / 2, y, isz); x += isz + 6 }
+        if (r.width() >= 92) { skyIcon(dp.sky, true, x + isz / 2, y, isz); x += isz + 6 }
         if (rain) {
             if (dp.rainChance >= 30) textMid("${dp.rainChance}%", x, y, 11.5f, c.accent3, weight = 600)
             x += measure("100%", 11.5f, 600) + 4
@@ -156,7 +158,7 @@ internal fun Scene.weekRows(wx: WeatherInfo, r: RectF) {
                 val nx = (b0 + ((wx.temp - lo) / span).toFloat() * (b1 - b0)).coerceIn(s0 + th / 2, s1 - th / 2)
                 circle(nx, y, th / 2 + 2.4f, c.text); circle(nx, y, th / 2 + 0.2f, c.accent)
             }
-        } else if (r.width() >= 96) {
+        } else if (r.width() >= 124) {
             textMid(deg(dp.lo), r.right - numW - 6, y, fs, c.dim, Align.End, 500)
         }
     }
@@ -165,7 +167,7 @@ internal fun Scene.weekRows(wx: WeatherInfo, r: RectF) {
 // ---- columns: the week standing up -------------------------------------------------------------------------------------
 
 private fun Scene.dayColumns(wx: WeatherInfo, a: RectF) {
-    val n = min(wx.days.size, (a.width() / 40f).toInt().coerceAtLeast(1))
+    val n = min(wx.days.size, (a.width() / 33f).toInt().coerceAtLeast(1))
     if (n <= 0) return
     val days = wx.days.take(n)
     val cw = a.width() / n

@@ -96,3 +96,9 @@ internal fun Scene.fitValueUnit(value: String, unit: String, maxW: Float, maxH: 
 /** Vertical bar with fully round ends, growing up from [bottom]. */
 internal fun Scene.bar(x: Float, bottom: Float, width: Float, height: Float, color: Int) =
     rect(RectF(x, bottom - height.coerceAtLeast(width.coerceAtMost(4f)), x + width, bottom), color, width / 2)
+
+/** [size], or smaller down to [floor] when [t] would not fit [maxW]. */
+internal fun Scene.shrink(t: String, maxW: Float, size: Float, weight: Int = 500, voice: Voice = Voice.Label, floor: Float = 11.5f): Float {
+    val tw = measure(t, size, weight, voice)
+    return if (tw <= maxW) size else (size * maxW / tw).coerceAtLeast(floor)
+}

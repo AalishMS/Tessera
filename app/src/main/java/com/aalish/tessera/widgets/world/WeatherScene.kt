@@ -6,9 +6,11 @@ import com.aalish.tessera.core.color.alpha
 import com.aalish.tessera.core.color.mix
 import com.aalish.tessera.core.data.Sky
 import com.aalish.tessera.core.data.WeatherInfo
+import com.aalish.tessera.core.draw.Align
 import com.aalish.tessera.core.draw.Anim
 import com.aalish.tessera.core.draw.Scene
 import com.aalish.tessera.core.draw.Shapes
+import com.aalish.tessera.core.draw.Voice
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.min
@@ -73,9 +75,10 @@ private fun cloudShape(x: Float, y: Float, k: Float) = Path().apply {
 
 /**
  * Paints the sky for [wx] and the time of day into the user's panel shape: gradient, stars, sun or the real
- * moon phase, clouds, weather and a line of hills. Content should use white ink on top of it.
+ * moon phase, clouds, weather and a line of hills. The sun, moon and bright clouds stay inside [art], so white
+ * text anywhere else stays readable.
  */
-internal fun Scene.paintSky(wx: WeatherInfo, textLeft: Boolean) {
+internal fun Scene.paintSky(wx: WeatherInfo, art: RectF) {
     val k = skyClock(wx)
     val sky = wx.sky
     val cols = skyColors(sky, k.phase)
@@ -95,13 +98,14 @@ internal fun Scene.paintSky(wx: WeatherInfo, textLeft: Boolean) {
             }
         }
 
-        // Sun or moon travels an arc over the side of the widget that has no text.
-        val x0 = if (textLeft) w * (if (w > h * 1.3f) 0.5f else 0.36f) else w * 0.14f
-        val x1 = if (textLeft) w * 0.9f else w * 0.86f
-        val r = (s * 0.09f).coerceIn(7f, 26f)
-        val topY = maxOf(h * 0.2f, r + 8)
+        // Sun or moon travels an arc inside the art area.
+        val r = (min(s, art.height() * 2.2f) * 0.095f).coerceIn(6f, 26f)
+        val x0 = art.left + r * 1.6f
+        val x1 = art.right - r * 2.2f
+        val base = min(art.bottom, horizon)
+        val topY = art.top + r + 9
         val ox = lerp(x0, x1, k.t)
-        val oy = horizon - sin(k.t * PI).toFloat() * (horizon - topY) * 0.96f
+        val oy = base - sin(k.t * PI).toFloat() * (base - topY)
         val orbShown = !grey || sky == Sky.Cloudy || sky == Sky.Fog
         if (orbShown) {
             if (k.night) {
@@ -117,24 +121,29 @@ internal fun Scene.paintSky(wx: WeatherInfo, textLeft: Boolean) {
 
         // Clouds.
         val tint = when { k.night -> 0xFF98A4CC.toInt(); k.twilight -> 0xFFFFDCCB.toInt(); grey -> 0xFFE6ECF5.toInt(); else -> WHITE }
-        fun cloud(x: Float, y: Float, kw: Float, a: Float) {
-            val cw = min(kw * w, h * 1.5f * kw + 30f)
-            path(cloudShape(x, y, cw), 0, linear(0f, y - cw * 0.3f, 0f, y + cw * 0.31f, tint.alpha(a), tint.alpha(a * 0.55f)))
+        fun cloud(x: Float, y: Float, kw: Float, a: Float, keepIn: Boolean = false) {
+            var cw = min(kw * w, h * 1.5f * kw + 30f)
+            var px = x
+            var py = y
+            if (keepIn) {
+                cw = minOf(cw, art.width() * 0.8f, art.height() * 1.25f)
+                px = x.coerceIn(art.left + cw * 0.5f, maxOf(art.left + cw * 0.5f, art.right - cw * 0.42f))
+                py = y.coerceIn(art.top + cw * 0.32f, maxOf(art.top + cw * 0.32f, art.bottom - cw * 0.33f))
+            }
+            path(cloudShape(px, py, cw), 0, linear(0f, py - cw * 0.3f, 0f, py + cw * 0.31f, tint.alpha(a), tint.alpha(a * 0.62f)))
         }
         val night = if (k.night) 0.5f else 1f
         when (sky) {
             Sky.Clear -> Unit
-            Sky.MostlyClear -> cloud(ox + r * 3.4f, oy + r * 2.4f, 0.24f, 0.8f * night)
+            Sky.MostlyClear -> cloud(ox + r * 3.4f, oy + r * 2.4f, 0.24f, 0.8f * night, true)
             Sky.PartlyCloudy -> {
-                cloud(ox - r * 3.2f, oy + r * 2.9f, 0.22f, 0.5f * night)
-                cloud(ox + r * 2.6f, oy + r * 1.5f, 0.34f, 0.92f * night)
+                cloud(ox - r * 3.2f, oy + r * 2.9f, 0.22f, 0.5f * night, true)
+                cloud(ox + r * 2.6f, oy + r * 1.5f, 0.34f, 0.92f * night, true)
             }
             else -> {
-                cloud(w * 0.08f, h * 0.02f, 0.62f, 0.2f * night)
-                cloud(w * 0.52f, -h * 0.02f, 0.7f, 0.24f * night)
-                cloud(w * 0.95f, h * 0.05f, 0.56f, 0.2f * night)
-                cloud(w * 0.74f, h * 0.36f, 0.4f, 0.34f * night)
-                if (w > 200) cloud(w * 0.36f, h * 0.3f, 0.3f, 0.16f * night)
+                cloud(w * 0.97f, h * 0.14f, 0.3f, 0.16f * night)
+                cloud(w * 0.34f, h * 0.2f, 0.34f, 0.2f * night)
+                cloud(w * 0.72f, h * 0.32f, 0.44f, 0.36f * night)
             }
         }
 
@@ -173,32 +182,41 @@ internal fun Scene.paintSky(wx: WeatherInfo, textLeft: Boolean) {
         rect(RectF(0f, h * 0.45f, w, h), 0, shader = linear(0f, h * 0.45f, 0f, h, 0, 0x47000000))
     }
     val whole = full()
+    val rr = (min(s, art.height() * 2.2f) * 0.095f).coerceIn(6f, 26f)
+    val sx = lerp(art.left + rr * 1.6f, art.right - rr * 2.2f, k.t)
+    val sy = min(art.bottom, h * 0.7f).let { it - sin(k.t * PI).toFloat() * (it - art.top - rr - 9) }
     when {
         sky == Sky.Snow -> motion(Anim.Snow, whole, WHITE.alpha(0.8f))
         sky in setOf(Sky.Rain, Sky.HeavyRain, Sky.Thunder, Sky.Drizzle, Sky.Sleet) -> motion(Anim.Rain, whole, WHITE.alpha(0.5f))
-        sky == Sky.Clear && k.phase == 2 && s >= 100 -> motion(Anim.Rays, whole, 0xFFFFF1B8.toInt().alpha(0.5f))
+        sky == Sky.Clear && k.phase == 2 && rr >= 10 -> motion(Anim.Rays, RectF(sx - rr * 1.7f, sy - rr * 1.7f, sx + rr * 1.7f, sy + rr * 1.7f), 0xFFFFF1B8.toInt().alpha(0.7f))
     }
 }
 
 /** Scene: the sky itself is the icon, with the numbers set in white on top. */
 internal fun Scene.sceneFace(wx: WeatherInfo) {
-    paintSky(wx, textLeft = true)
     val ink = Ink(WHITE, WHITE.alpha(0.86f), WHITE.alpha(0.6f))
     val a = box
     val place = cfg.flag("place", true)
     val t = deg(wx.temp)
     when {
-        w < 110 -> wxSmall(wx, ink, icon = false)
+        w < 110 -> {
+            paintSky(wx, RectF(0f, 0f, w, h * (if (h >= 150) 0.5f else 0.52f)))
+            if (h >= 150) wxSmall(wx, ink, icon = false)
+            else temp(wx.temp, cx, h * 0.72f, fit(t, w - 18, min(s * 0.24f, 22f), 600), ink.text, Align.Center, 600)
+        }
         h < 112 -> {
             val size = fit(t, a.width() * 0.4f, min(a.height() * 0.58f, 44f), 500)
+            val roomy = a.width() >= 240
+            paintSky(wx, RectF(if (roomy) w * 0.6f else a.left + measure(t, size, 500, Voice.Display) + 8, 0f, w, h))
             val tw = temp(wx.temp, a.left + 2 - size * 0.04f, cy, size, ink.text)
-            if (a.width() >= 240) {
+            if (roomy) {
                 val x = a.left + tw + 16
-                text(wx.sky.label, x, cy - 3, 15.5f, ink.text, weight = 600, maxW = a.width() * 0.4f)
-                if (place) text(wx.place, x, cy + 15, 12.5f, ink.dim, maxW = a.width() * 0.4f) else hiLo(wx, x, cy + 15, 12.5f, color = ink.dim)
+                text(wx.sky.label, x, cy - 3, 15.5f, ink.text, weight = 600, maxW = w * 0.58f - x)
+                if (place) text(wx.place, x, cy + 15, 12.5f, ink.dim, maxW = w * 0.58f - x) else hiLo(wx, x, cy + 15, 12.5f, color = ink.dim)
             }
         }
-        a.width() >= 220 -> {
+        wideCard(a) -> {
+            paintSky(wx, RectF(w * 0.46f, 0f, w, h * 0.7f))
             if (place) placeRow(wx, a.left, a.top + 11, a.width() * 0.5f, refresh = true, ink = ink)
             val size = fit(t, a.width() * 0.42f, min(a.height() * 0.38f, 84f), 500)
             val dh = digitH(size, 500)
@@ -209,9 +227,11 @@ internal fun Scene.sceneFace(wx: WeatherInfo) {
             if (a.height() >= 250) text("Feels like ${deg(wx.feels)}", a.left, a.bottom - dh - 14, 13.5f, ink.dim, weight = 500)
         }
         else -> {
-            if (place) placeRow(wx, a.left, a.top + 11, a.width() * 0.7f, refresh = a.width() >= 180, ink = ink)
             val size = fit(t, a.width() * 0.8f, min(a.height() * 0.3f, 64f), 500)
             val dh = digitH(size, 500)
+            val textTop = a.bottom - 24 - dh - 26
+            paintSky(wx, RectF(w * 0.12f, if (place) a.top + 16 else 0f, w, textTop))
+            if (place) placeRow(wx, a.left, a.top + 11, a.width() * 0.7f, refresh = a.width() >= 180, ink = ink)
             hiLo(wx, a.left, a.bottom, 12.5f, color = ink.dim)
             temp(wx.temp, a.left - size * 0.045f, a.bottom - 24 - dh / 2, size, ink.text)
             text(wx.sky.label, a.left, a.bottom - 24 - dh - 10, 14f, ink.text, weight = 600, maxW = a.width())

@@ -29,7 +29,7 @@ val weatherSpec = WidgetSpec(
     ),
     needs = setOf(Need.Weather), refresh = Refresh.Quarter, panel = PanelMode.Own,
 ) {
-    val wx = d.weather
+    val wx = d.weather?.let { demoSky(it) }
     if (wx == null) {
         panel()
         needs("add_location", "Choose a place", Action.Page("weather"))
@@ -45,6 +45,9 @@ val weatherSpec = WidgetSpec(
         else -> when (style) { "icon" -> iconCard(wx); "hours" -> hoursCard(wx); "line" -> lineCard(wx); else -> bigCard(wx) }
     }
 }
+
+/** Room for a side-by-side card rather than a stacked one. */
+internal fun wideCard(a: RectF) = a.width() >= 220 || (a.width() >= 170 && a.width() > a.height() * 1.3f)
 
 /** Text colours, so the same layouts work on a panel and on a painted sky. */
 internal class Ink(val text: Int, val dim: Int, val faint: Int)
@@ -147,18 +150,22 @@ private fun Scene.bigCard(wx: WeatherInfo) {
     val t = deg(wx.temp)
     val hoursH = if (a.height() >= 250) 76f else 0f
     val bottom = a.bottom - if (hoursH > 0) hoursH + 26 else 0f
-    if (a.width() >= 220) {
+    if (wideCard(a)) {
         if (place) placeRow(wx, a.left, a.top + 11, a.width() * 0.6f, refresh = true)
+        val feels = a.height() >= 130
         val zoneTop = a.top + if (place) 26f else 2f
-        val zoneBot = bottom - 48
+        val zoneBot = bottom - if (feels) 48f else 30f
         val zh = zoneBot - zoneTop
         val size = fit(t, a.width() * 0.56f, min(zh, a.width() * 0.3f), 500)
         val mid = (zoneTop + zoneBot) / 2
         temp(wx.temp, a.left - size * 0.045f, mid, size)
         val isz = min(zh * 1.2f, a.width() * 0.34f)
         skyIcon(wx.sky, wx.day, a.right - isz / 2 + isz * 0.03f, mid - if (place) 7f else 0f, isz)
-        text(wx.sky.label, a.left, bottom - 19, 16f, weight = 600, maxW = a.width() * 0.6f)
-        text("Feels like ${deg(wx.feels)}", a.left, bottom, 13f, c.dim, maxW = a.width() * 0.6f)
+        val hw = hiLoWidth(wx, 13f)
+        if (feels) {
+            text(wx.sky.label, a.left, bottom - 19, 16f, weight = 600, maxW = a.width() * 0.6f)
+            text("Feels like ${deg(wx.feels)}", a.left, bottom, 13f, c.dim, maxW = a.width() - hw - 12)
+        } else text(wx.sky.label, a.left, bottom, 15f, weight = 600, maxW = a.width() - hw - 12)
         hiLo(wx, a.right, bottom, 13f, Align.End)
     } else {
         val isz = min(a.width() * 0.36f, 84f)
@@ -208,7 +215,7 @@ private fun Scene.iconCard(wx: WeatherInfo) {
     val a = box
     val place = cfg.flag("place", true)
     val t = deg(wx.temp)
-    if (a.width() >= 220 && a.width() > a.height() * 1.25f) {
+    if (wideCard(a) && a.width() > a.height() * 1.25f) {
         val isz = min(a.height() * 0.96f, a.width() * 0.44f)
         skyIcon(wx.sky, wx.day, a.left + isz / 2 - isz * 0.03f, a.centerY(), isz)
         val x = a.left + isz + min(22f, a.width() * 0.07f)
@@ -239,10 +246,10 @@ private fun Scene.iconCard(wx: WeatherInfo) {
 private fun Scene.iconRow(wx: WeatherInfo) {
     val a = box
     val t = deg(wx.temp)
-    val isz = min(a.height() * 0.98f, 70f)
-    skyIcon(wx.sky, wx.day, a.left + isz / 2, cy, isz)
     val size = fit(t, a.width() * 0.4f, min(a.height() * 0.44f, 30f), 500)
     val tw = measure(t, size, 500, Voice.Display)
+    val isz = minOf(a.height() * 0.98f, 70f, a.width() - tw - 8)
+    skyIcon(wx.sky, wx.day, a.left + isz / 2, cy, isz)
     if (a.width() >= 240) {
         val x = a.left + isz + 14
         val mw = a.right - tw - 12 - x
@@ -316,8 +323,9 @@ private fun Scene.lineCard(wx: WeatherInfo) {
     val isz = min(34f, a.height() * 0.2f)
     skyIcon(wx.sky, wx.day, a.left + isz / 2 - 1, a.top + isz / 2 - 1, isz)
     if (cfg.flag("place", true)) {
-        val tw = textMid(wx.place, a.left + isz + 9, a.top + isz / 2 - 1, 13.5f, c.dim, weight = 600, maxW = a.width() - isz - 34)
-        if (a.width() >= 180) {
+        val fresh = a.width() >= 180
+        val tw = textMid(wx.place, a.left + isz + 9, a.top + isz / 2 - 1, 13.5f, c.dim, weight = 600, maxW = a.width() - isz - 9 - if (fresh) 26f else 0f)
+        if (fresh) {
             icon("refresh", a.left + isz + 9 + tw + 11, a.top + isz / 2 - 1, 14f, c.faint)
             tap(RectF(0f, 0f, a.left + isz + tw + 44, a.top + isz + 10), Action.Refresh("weather"), 16f)
         }
@@ -358,4 +366,12 @@ private fun Scene.lineRow(wx: WeatherInfo) {
     val mw = a.right - x - if (showHiLo) hw + 12 else 0f
     if (mw > 60) textMid(wx.sky.label, x, y, 16f, c.dim, weight = 600, maxW = mw)
     if (showHiLo) hiLo(wx, a.right, y + digitH(13f, 600, Voice.Label) / 2, 13f, Align.End)
+}
+
+// TEMP: lets the render harness try other skies. Remove before shipping.
+internal fun Scene.demoSky(w: WeatherInfo): WeatherInfo {
+    val k = cfg.opt("sky").ifEmpty { return w }
+    val sky = Sky.valueOf(k)
+    return WeatherInfo(w.place, w.unit, w.temp, w.feels, w.humidity, w.wind, w.windUnit, w.windDir, w.pressure, sky, cfg.opt("night") != "1", w.uv, w.aqi, w.pm25, w.rainNow, w.hours,
+        w.days.map { com.aalish.tessera.core.data.DayPoint(it.date, it.hi, it.lo, it.sky, it.rainChance, it.sunrise + cfg.num("shift", 0) * 3_600_000L, it.sunset + cfg.num("shift", 0) * 3_600_000L, it.uv) }, w.lat, w.lon, w.updated, w.zone)
 }
