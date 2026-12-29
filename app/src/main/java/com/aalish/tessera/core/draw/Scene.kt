@@ -82,8 +82,14 @@ class Scene(
         cfg.backdrop == Backdrop.Clear -> min(6f, s * 0.05f)
         else -> (s * 0.105f).coerceIn(9f, 20f)
     }
+    /** True when nothing at all is painted behind the content, so it may run to the edges. */
+    val bare get() = cfg.backdrop == Backdrop.Clear
     /** The whole widget inset by [pad]. */
     val area: RectF get() = RectF(pad, pad, w - pad, h - pad)
+
+    /** Set once a face draws a second hand, so the editor knows to keep its preview moving. */
+    var hasSeconds = false
+        private set
 
     /** Spoken description for accessibility. */
     var description: String = ""
@@ -246,6 +252,38 @@ class Scene(
         return l.height / k
     }
 
+    /**
+     * A sentence whose facts stand out from the words between them. [parts] pairs text with "is a fact".
+     * Fits itself between [minSize] and [maxSize] and returns the height used.
+     */
+    fun sentence(parts: List<Pair<String, Boolean>>, r: RectF, minSize: Float, maxSize: Float, voice: Voice = Voice.Display, lineHeight: Float = 1.12f, bottom: Boolean = false, fact: Int = c.text, rest: Int = c.dim, weight: Int = 600): Float {
+        val k = 8f
+        val str = android.text.SpannableStringBuilder()
+        for ((t, on) in parts) { val from = str.length; str.append(t); str.setSpan(android.text.style.ForegroundColorSpan(if (on) fact else rest), from, str.length, 0) }
+        fun lay(sz: Float): StaticLayout {
+            val p = TextPaint(setText(sz * k, fact, weight, voice, null, null))
+            if (shadowOn) p.setShadowLayer(sz * 0.12f * k, 0f, 0.6f * k, 0x66000000)
+            return StaticLayout.Builder.obtain(str, 0, str.length, p, (r.width() * k).toInt().coerceAtLeast(1)).setIncludePad(false).setLineSpacing(0f, lineHeight)
+                .setMaxLines((r.height() / (sz * lineHeight)).toInt().coerceAtLeast(1)).setEllipsize(TextUtils.TruncateAt.END).setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).build()
+        }
+        val sz = fitParagraph(str.toString(), r.width(), r.height(), minSize, maxSize, weight, voice, lineHeight)
+        val l = lay(sz)
+        val hh = l.height / k
+        val n = canvas.save()
+        canvas.translate(r.left, if (bottom) r.bottom - hh else r.top); canvas.scale(1 / k, 1 / k)
+        l.draw(canvas)
+        canvas.restoreToCount(n)
+        return hh
+    }
+
+    /** Text running clockwise around a circle, starting at [start] degrees from 12 o'clock and centred there. */
+    fun textAround(t: String, x: Float, y: Float, r: Float, start: Float, size: Float, color: Int = c.text, weight: Int = 600, voice: Voice = Voice.Display, tracking: Float = 0.04f) {
+        val p = setText(size, color, weight, voice, null, tracking)
+        val len = p.measureText(t)
+        val arc = Path().apply { addArc(RectF(x - r, y - r, x + r, y + r), start - 90 - Math.toDegrees((len / 2 / r).toDouble()).toFloat(), 359.9f) }
+        canvas.drawTextOnPath(t, arc, 0f, 0f, p)
+    }
+
     /** Largest size in [minSize]..[maxSize] at which the wrapped text fits the box. */
     fun fitParagraph(t: String, width: Float, height: Float, minSize: Float, maxSize: Float, weight: Int = 400, voice: Voice = Voice.Label, lineHeight: Float = 1.18f, font: String? = null): Float {
         var lo = minSize
@@ -309,6 +347,9 @@ class Scene(
     var pace: Refresh = Refresh.Daily
         private set
 
+    /** Says that something drawn here goes stale after [r]. Use when a face shows the time without [clock]. */
+    fun staleAfter(r: Refresh) { if (r > pace) pace = r }
+
     /**
      * Current time or date text. Patterns follow SimpleDateFormat ("HH:mm", "h:mm", "EEEE", "d MMMM").
      * Position it like [text]: [y] is the baseline and [x] the start, centre or end. Size it with [fitClock].
@@ -358,6 +399,7 @@ class Scene(
      */
     fun analog(x: Float, y: Float, r: Float, zone: ZoneId? = null, second: (Scene.() -> Unit)? = null, minute: Scene.() -> Unit, hour: Scene.() -> Unit) {
         val k = sink
+        if (second != null) hasSeconds = true
         if (k == null || d.sample) {
             val t = if (zone != null) d.now.withZoneSameInstant(zone) else d.now
             fun hand(deg: Float, block: Scene.() -> Unit) {
@@ -404,7 +446,8 @@ class Scene(
             var y = r.top
             val n = canvas.save(); canvas.clipRect(r)
             for (row in rows) {
-                if (y >= r.bottom) break
+                // A sliver of a row reads as a glitch in a still picture, so only show rows that are mostly there.
+                if (y > r.top && y + row.height * 0.62f > r.bottom) break
                 val m = canvas.save(); canvas.translate(r.left, y)
                 child(canvas, r.width(), row.height).apply(row.draw)
                 canvas.restoreToCount(m)

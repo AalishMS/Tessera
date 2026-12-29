@@ -7,6 +7,12 @@
     android:background="@drawable/no_outline"
     android:clipToOutline="true"
     android:clipChildren="false">
+    <!-- OxygenOS squashes widgets by up to 40 percent to line them up with icons, unless a view inside has vertical
+         padding of its own. This invisible speck opts out, so widgets get the normal even margin. -->
+    <FrameLayout
+        android:layout_width="1px"
+        android:layout_height="1px"
+        android:paddingTop="1px" />
     <ImageView
         android:id="@+id/face"
         android:layout_width="match_parent"
@@ -15,6 +21,28 @@
         android:scaleType="fitXY" />
     <FrameLayout
         android:id="@+id/live"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+    <!-- Lists only get their rows when they sit in the root layout, so this one waits here for faces that need it. -->
+    <FrameLayout
+        android:id="@+id/list_box"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+        <ListView
+            android:id="@+id/list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:divider="@null"
+            android:dividerHeight="0dp"
+            android:fadingEdgeLength="14dp"
+            android:listSelector="@drawable/no_outline"
+            android:overScrollMode="never"
+            android:requiresFadingEdge="vertical"
+            android:scrollbars="none" />
+    </FrameLayout>
+    <FrameLayout
+        android:id="@+id/over"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 </FrameLayout>

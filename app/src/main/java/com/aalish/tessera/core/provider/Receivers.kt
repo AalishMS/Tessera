@@ -57,6 +57,7 @@ class SystemReceiver : BroadcastReceiver() {
 class PinnedReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         val id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)
+        if (id > 0) Toast.makeText(ctx, "Added to your home screen", Toast.LENGTH_SHORT).show()
         if (id > 0) async { Updater.update(ctx.applicationContext, listOf(id)); Store.get(ctx).touch() }
     }
 }
@@ -76,6 +77,7 @@ class ActionReceiver : BroadcastReceiver() {
                 is Action.SetState -> store.updateState(id) { it[a.key] = a.value }
                 is Action.Bump -> store.updateState(id) { it[a.key] = ((it[a.key]?.toIntOrNull() ?: 0) + a.by).coerceIn(a.min, a.max).toString() }
                 is Action.Flip -> store.updateState(id) { if (it[a.key] == "1") it.remove(a.key) else it[a.key] = "1" }
+                is Action.Roll -> store.updateState(id) { it[a.key] = "${(1..a.sides).random()}"; it["${a.key}_n"] = "${(it["${a.key}_n"]?.toIntOrNull() ?: 0) + 1}" }
                 is Action.TaskToggle -> { store.toggleTask(a.id); Updater.update(ctx) { Need.Tasks in it.spec.needs }; return }
                 is Action.Media -> { MediaListener.command(ctx, a.op); return }
                 is Action.Refresh -> { Weather.refresh(ctx, force = true); Updater.update(ctx) { a.what == "all" || Need.Weather in it.spec.needs }; return }

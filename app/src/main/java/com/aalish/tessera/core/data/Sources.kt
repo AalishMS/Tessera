@@ -205,6 +205,17 @@ object Sources {
         return AppEntry(pm.getApplicationLabel(ai).toString(), pkg, icon, mono)
     }
 
+    /** The phone's own dialer, messages, browser, camera and so on, for a dock nobody has filled yet. */
+    fun usualApps(ctx: Context): List<String> {
+        val pm = ctx.packageManager
+        fun main(cat: String) = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, cat)
+        return listOf(
+            Intent(Intent.ACTION_DIAL), Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:")), Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com")),
+            Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), main(Intent.CATEGORY_APP_GALLERY), main(Intent.CATEGORY_APP_MUSIC), main(Intent.CATEGORY_APP_CALENDAR), main(Intent.CATEGORY_APP_MAPS),
+        ).mapNotNull { i -> runCatching { pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName }.getOrNull() }
+            .filter { it != "android" && pm.getLaunchIntentForPackage(it) != null }.distinct()
+    }
+
     fun launchableApps(ctx: Context): List<AppEntry> {
         val pm = ctx.packageManager
         return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)

@@ -15,6 +15,7 @@ import com.aalish.tessera.core.model.Need
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.WidgetConfig
 import com.aalish.tessera.core.model.WidgetSpec
+import com.aalish.tessera.core.model.wearing
 import com.aalish.tessera.core.render.RemoteRenderer
 import com.aalish.tessera.widgets.Registry
 import kotlinx.coroutines.CoroutineScope
@@ -129,9 +130,3 @@ object Updater {
         if (am.canScheduleExactAlarms()) am.setExact(AlarmManager.RTC, at, pi) else am.set(AlarmManager.RTC, at, pi)
     }
 }
-
-/** Copies the look (colour, backdrop, shape, type) of [o], keeping this widget's own content and options. */
-fun WidgetConfig.wearing(o: WidgetConfig) = copy(
-    colors = o.colors, seed = o.seed, slot = o.slot, palette = o.palette, theme = o.theme, backdrop = o.backdrop, opacity = o.opacity, shape = o.shape, corner = o.corner,
-    font = o.font, weight = o.weight, margin = o.margin, textShadow = o.textShadow, textColor = o.textColor, backColor = o.backColor,
-)

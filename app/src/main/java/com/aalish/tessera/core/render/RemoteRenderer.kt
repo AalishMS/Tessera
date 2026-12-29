@@ -9,7 +9,9 @@ import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.util.SizeF
 import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
+import com.aalish.tessera.BuildConfig
 import com.aalish.tessera.R
 import com.aalish.tessera.core.data.Snapshot
 import com.aalish.tessera.core.draw.Align
@@ -36,6 +38,7 @@ object RemoteRenderer {
         if (reported.size == 1) {
             val claim = reported[0]
             val size = SizeProbe.resolve(ctx, id, claim)
+            if (BuildConfig.DEBUG) android.util.Log.d("Tessera", "#$id ${cfg.kind} reported $claim, real $size")
             if (size != null) return one(ctx, id, cfg, size, d, state, ambient)
             // First time at this size: show the face straight away and measure the real box behind it.
             val guess = SizeProbe.guess(ctx, claim)
@@ -79,6 +82,8 @@ object RemoteRenderer {
         else rv.setImageViewIcon(R.id.face, Icon.createWithBitmap(light.bitmap))
         rv.setContentDescription(R.id.face, light.description.ifBlank { Registry.get(cfg.kind).name })
         rv.removeAllViews(R.id.live)
+        rv.removeAllViews(R.id.over)
+        rv.setViewVisibility(R.id.list_box, if (light.sink.list == null) View.GONE else View.VISIBLE)
 
         fun holder(layout: Int, l: Float, t: Float, r: Float, b: Float) = RemoteViews(ctx.packageName, layout).apply {
             setViewPadding(R.id.holder, l.toInt().coerceAtLeast(0), t.toInt().coerceAtLeast(0), (w - r).toInt().coerceAtLeast(0), (h - b).toInt().coerceAtLeast(0))
@@ -132,17 +137,17 @@ object RemoteRenderer {
             else -> null
         }
         val base = override ?: whole.lastOrNull()?.action
-        fun zone(l: Float, t: Float, r: Float, b: Float, radiusPx: Float, a: Action) {
+        fun zone(host: Int, l: Float, t: Float, r: Float, b: Float, radiusPx: Float, a: Action) {
             val pi = Taps.pending(ctx, id, a) ?: return
             val dp = radiusPx / density
             val layout = when { dp < 12 -> R.layout.live_tap_8; dp < 22 -> R.layout.live_tap_16; dp < 40 -> R.layout.live_tap_28; else -> R.layout.live_tap_99 }
             val v = holder(layout, l, t, r, b)
             v.setOnClickPendingIntent(R.id.tap, pi)
-            rv.addView(R.id.live, v)
+            rv.addView(host, v)
         }
-        if (base != null) zone(0f, 0f, w, h, cfg.corner * density, base)
+        if (base != null) zone(R.id.live, 0f, 0f, w, h, cfg.corner * density, base)
         light.sink.list?.let { ls ->
-            val v = holder(R.layout.live_list, ls.rect.left, ls.rect.top, ls.rect.right, ls.rect.bottom)
+            rv.setViewPadding(R.id.list_box, ls.rect.left.toInt(), ls.rect.top.toInt(), (w - ls.rect.right).toInt().coerceAtLeast(0), (h - ls.rect.bottom).toInt().coerceAtLeast(0))
             val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(false).setViewTypeCount(1)
             val nightRows = dark?.sink?.list?.rows
             ls.rows.forEachIndexed { i, row ->
@@ -154,11 +159,10 @@ object RemoteRenderer {
                 if (row.action != Action.None) r.setOnClickFillInIntent(R.id.row, Taps.fillIn(id, row.action))
                 items.addItem(i.toLong(), r)
             }
-            v.setRemoteAdapter(R.id.list, items.build())
-            v.setPendingIntentTemplate(R.id.list, Taps.template(ctx, id, ls.launches))
-            rv.addView(R.id.live, v)
+            rv.setRemoteAdapter(R.id.list, items.build())
+            rv.setPendingIntentTemplate(R.id.list, Taps.template(ctx, id, ls.launches))
         }
-        for (t in parts) zone(t.rect.left, t.rect.top, t.rect.right, t.rect.bottom, t.radius, t.action)
+        for (t in parts) zone(R.id.over, t.rect.left, t.rect.top, t.rect.right, t.rect.bottom, t.radius, t.action)
         return Output(rv, light.pace)
     }
 

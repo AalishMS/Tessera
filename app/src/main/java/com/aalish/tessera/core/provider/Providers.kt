@@ -3,12 +3,46 @@ package com.aalish.tessera.core.provider
 
 import kotlin.reflect.KClass
 
+class ClockDigitalProvider : FaceProvider("clock_digital")
+class ClockAnalogProvider : FaceProvider("clock_analog")
+class ClockWordsProvider : FaceProvider("clock_words")
+class ClockFlipProvider : FaceProvider("clock_flip")
+class ClockWorldProvider : FaceProvider("clock_world")
+class WeatherProvider : FaceProvider("weather")
+class ForecastProvider : FaceProvider("forecast")
+class MoonProvider : FaceProvider("moon")
+class BentoProvider : FaceProvider("bento")
+class GlanceProvider : FaceProvider("glance")
+class RingsProvider : FaceProvider("rings")
+class DockProvider : FaceProvider("dock")
+class SearchProvider : FaceProvider("search")
+class TogglesProvider : FaceProvider("toggles")
 class TasksProvider : FaceProvider("tasks")
 class NoteProvider : FaceProvider("note")
-class ProbeProvider : FaceProvider("probe")
+class WordsProvider : FaceProvider("words")
+class DailyProvider : FaceProvider("daily")
+class DiceProvider : FaceProvider("dice")
+class SwatchProvider : FaceProvider("swatch")
 
 val PROVIDERS: Map<String, KClass<out FaceProvider>> = mapOf(
+    "clock_digital" to ClockDigitalProvider::class,
+    "clock_analog" to ClockAnalogProvider::class,
+    "clock_words" to ClockWordsProvider::class,
+    "clock_flip" to ClockFlipProvider::class,
+    "clock_world" to ClockWorldProvider::class,
+    "weather" to WeatherProvider::class,
+    "forecast" to ForecastProvider::class,
+    "moon" to MoonProvider::class,
+    "bento" to BentoProvider::class,
+    "glance" to GlanceProvider::class,
+    "rings" to RingsProvider::class,
+    "dock" to DockProvider::class,
+    "search" to SearchProvider::class,
+    "toggles" to TogglesProvider::class,
     "tasks" to TasksProvider::class,
     "note" to NoteProvider::class,
-    "probe" to ProbeProvider::class,
+    "words" to WordsProvider::class,
+    "daily" to DailyProvider::class,
+    "dice" to DiceProvider::class,
+    "swatch" to SwatchProvider::class,
 )

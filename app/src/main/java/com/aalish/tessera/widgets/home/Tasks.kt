@@ -12,6 +12,7 @@ import com.aalish.tessera.core.model.Need
 import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.StyleSpec
 import com.aalish.tessera.core.model.WidgetSpec
+import kotlin.math.min
 
 /** To-do list. Rows scroll and check off right on the home screen. */
 val tasksSpec = WidgetSpec(
@@ -44,8 +45,11 @@ private fun Scene.tile(open: List<Task>) {
         val hh = paragraph(t, x, 0f, w - x - pad, 14f, maxLines = 2, weight = 500, measureOnly = true)
         paragraph(t, x, cy - hh / 2, w - x - pad, 14f, maxLines = 2, weight = 500)
     } else {
-        textMid("${open.size}", cx, cy - s * 0.08f, size, c.accent, Align.Center, 700, Voice.Display)
-        text(if (open.size == 1) "task" else "tasks", cx, cy + s * 0.3f, 12f, c.dim, Align.Center)
+        val sz = fit("${open.size}", w - pad * 2, min(h * 0.4f, s * 0.56f), 700)
+        val dh = digitH(sz, 700)
+        val top = cy - (dh + 17) / 2
+        text("${open.size}", cx, top + dh, sz, c.accent, Align.Center, 700, Voice.Display)
+        text(if (open.size == 1) "task" else "tasks", cx, top + dh + 16, 12f, c.dim, Align.Center)
     }
     tap(RectF(0f, 0f, w, h), Action.Page("tasks"), cfg.corner)
 }
