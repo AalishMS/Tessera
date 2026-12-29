@@ -402,7 +402,7 @@ private fun Scene.ringRow(list: List<Reading>, colors: List<Int>) {
 }
 
 private fun Scene.ringBars(list: List<Reading>, colors: List<Int>) {
-    val a = if (c.clear) area else RectF(pad * 0.7f, pad * 0.7f, w - pad * 0.7f, h - pad * 0.7f)
+    val a = if (bare) area else RectF(pad * 0.7f, pad * 0.7f, w - pad * 0.7f, h - pad * 0.7f)
     val gap = 6f
     val shown = list.take(((a.height() + gap) / 28f).toInt().coerceAtLeast(1))
     val bh = min((a.height() - gap * (shown.size - 1)) / shown.size, 64f)

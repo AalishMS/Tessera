@@ -51,7 +51,7 @@ val dockSpec = WidgetSpec(
 }
 
 private fun Scene.icons(apps: List<Pair<AppEntry?, Pair<String, String>>>) {
-    val inset = if (c.clear) 0f else pad * 0.55f
+    val inset = if (bare) 0f else pad * 0.55f
     val box = RectF(inset, inset, w - inset, h - inset)
     val n = apps.size
     val wantLabels = cfg.flag("labels", false)

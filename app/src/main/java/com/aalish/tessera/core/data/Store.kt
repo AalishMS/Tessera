@@ -82,7 +82,9 @@ class Store private constructor(ctx: Context) {
         get() = p.getString("weather", null)?.let { runCatching { json.decodeFromString(WeatherInfo.serializer(), it) }.getOrNull() }
         set(v) = edit { if (v == null) remove("weather") else putString("weather", json.encodeToString(WeatherInfo.serializer(), v)) }
     var fahrenheit: Boolean
-        get() = p.getBoolean("fahrenheit", java.util.Locale.getDefault().country in setOf("US", "BS", "BZ", "KY", "PW", "LR"))
+        get() = p.getBoolean("fahrenheit", java.util.Locale.getDefault().country in setOf("US", "BS", "BZ", "KY", "PW", "LR") &&
+            // Plenty of phones outside America run in US English.
+            java.util.TimeZone.getDefault().id.let { it.startsWith("America/") || it.startsWith("US/") || it.startsWith("Pacific/") || it.startsWith("Africa/Monrovia") })
         set(v) = edit { putBoolean("fahrenheit", v) }
 
     var stepGoal: Int

@@ -63,7 +63,7 @@ val glanceSpec = WidgetSpec(
 }
 
 private fun Scene.headline(e: CalEvent?) {
-    val a = if (c.clear) RectF(2f, 0f, w - 2, h) else area.apply { left += 4; right -= 4 }
+    val a = if (bare) RectF(2f, 0f, w - 2, h) else area.apply { left += 4; right -= 4 }
     val wx = if (cfg.flag("weather", true)) d.weather else null
     val soon = e?.takeIf { !it.allDay && it.begin - ms() < 7_200_000 }
     val date = if (w > 230) format("EEEE, d MMMM") else format("EEE, d MMM")
@@ -95,7 +95,7 @@ private fun Scene.headline(e: CalEvent?) {
 }
 
 private fun Scene.hello(e: CalEvent?) {
-    val a = if (c.clear) RectF(2f, 0f, w - 2, h) else area
+    val a = if (bare) RectF(2f, 0f, w - 2, h) else area
     val name = cfg.opt("name").trim()
     staleAfter(Refresh.Hourly)
     val wx = if (cfg.flag("weather", true)) d.weather else null
@@ -108,7 +108,7 @@ private fun Scene.hello(e: CalEvent?) {
         parts += ". " to false
         if (e != null && w * h > 14_000) { parts += "Next is " to false; parts += e.title to true; parts += " ${whenText(e)}." to false }
     }
-    sentence(parts, a, 12f, 34f, bottom = c.clear && h > 150)
+    sentence(parts, a, 12f, 34f, bottom = bare && h > 150)
     if (e != null) tap(RectF(0f, h * 0.5f, w, h), Action.CalendarEvent(e.id, e.begin, e.end), cfg.corner)
 }
 

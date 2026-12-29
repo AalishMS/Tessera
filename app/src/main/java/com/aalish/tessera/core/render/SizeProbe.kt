@@ -18,7 +18,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Finds the true size of a widget on launchers that report it wrong (OxygenOS and ColorOS overstate height by about 17%).
+ * Finds the true size of a widget on launchers that report it wrong, such as OxygenOS and ColorOS.
  *
  * Android lets us send one RemoteViews per size, and the launcher applies the one that fits the real view. Each candidate
  * here carries a list bound to [ProbeService] under its own address, so the address that gets a visitor names the real
@@ -29,7 +29,7 @@ object SizeProbe {
     private const val MAX_TRIES = 6
     private const val TAG = "Tessera"
 
-    private fun key(claim: SizeF) = "real:${claim.width.roundToInt()}x${claim.height.roundToInt()}"
+    private fun key(claim: SizeF) = "true:${claim.width.roundToInt()}x${claim.height.roundToInt()}"
 
     /** The verified size, the claim itself when probing cannot work here, or null when a probe is due. */
     fun resolve(ctx: Context, id: Int, claim: SizeF): SizeF? {
@@ -46,8 +46,8 @@ object SizeProbe {
     /** Best estimate before measuring: the height error is nearly constant per launcher. */
     fun guess(ctx: Context, claim: SizeF): SizeF {
         val p = Store.get(ctx).raw
-        val ratios = p.all.filterKeys { it.startsWith("real:") }.mapNotNull { (k, v) ->
-            val c = k.removePrefix("real:").split('x').map { it.toFloat() }
+        val ratios = p.all.filterKeys { it.startsWith("true:") }.mapNotNull { (k, v) ->
+            val c = k.removePrefix("true:").split('x').map { it.toFloat() }
             val r = (v as? String)?.split('x')?.map { it.toFloat() } ?: return@mapNotNull null
             r[1] / c[1]
         }
@@ -105,7 +105,8 @@ object SizeProbe {
                 else e.putString(key(claim), "${claim.width}x${if (abs(h - claim.height) < 2f) claim.height else h - 0.4f}").remove("lo:${key(claim)}").remove("hi:${key(claim)}")
                 e.apply()
             }
-            Updater.update(ctx, listOf(s[0].toInt()))
+            // A settled size is news for every widget of that size, and sharpens the guess for all others.
+            if (resolve(ctx, 0, claim) != null) Updater.update(ctx) { true } else Updater.update(ctx, listOf(s[0].toInt()))
         }
     }
 }

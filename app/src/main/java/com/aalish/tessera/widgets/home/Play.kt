@@ -95,7 +95,7 @@ val swatchSpec = WidgetSpec(
     val p = c.palette
     val row = listOf(p.a1[84], p.a1[66], p.a1[46], p.a3[78], p.a3[56], p.a2[82], p.a2[60], p.a1[32])
     panel()
-    val a = if (c.clear) RectF(0f, 0f, w, h) else area
+    val a = if (bare) RectF(0f, 0f, w, h) else area
     when (style) {
         "strips" -> {
             val across = w >= h

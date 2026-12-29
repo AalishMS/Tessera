@@ -102,9 +102,12 @@ class HomeGrid(val cols: Int, val cellW: Float, val cellH: Float, private val ga
 @Composable
 fun rememberHomeGrid(): HomeGrid {
     val sw = LocalConfiguration.current.screenWidthDp
-    return remember(sw) {
+    // The full screen including the bars, which is what launchers divide up.
+    val ctx = LocalContext.current
+    val sh = remember(sw) { ctx.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds.let { maxOf(it.height(), it.width()) } / ctx.resources.displayMetrics.density }
+    return remember(sw, sh) {
         val five = android.os.Build.MANUFACTURER.lowercase() in setOf("oneplus", "oppo", "realme")
-        if (five) HomeGrid(5, (sw - 24) / 5f, 108f, 17f, 15.3f) else HomeGrid(4, (sw - 24) / 4f, 108f, 12f, 14f)
+        if (five) HomeGrid(5, (sw - 24) / 5f, sh * 0.1517f, 16f, 16f) else HomeGrid(4, (sw - 24) / 4f, 108f, 12f, 14f)
     }
 }
 
@@ -169,8 +172,8 @@ fun SharedTransitionScope.Editor(
             Box(Modifier.weight(1f)) {
                 Column(Modifier.fillMaxSize().verticalScroll(remember(tab) { androidx.compose.foundation.ScrollState(0) }).padding(horizontal = 20.dp).padding(bottom = 18.dp)) {
                     val miss = remember(world.version) { Access.missing(ctx, spec.needs) }
-                    if (miss != null) Notice(miss.icon, "Showing sample data. ${miss.why}", "Allow") { onAccess(miss) }
-                    else if (remember(world.version) { Access.needsPlace(ctx, spec.needs) }) Notice("location_on", "Showing sample data. Choose a place to get your weather.", "Choose", onPlace)
+                    if (miss != null) Notice(miss.icon, "Turn on ${miss.title.lowercase()} to replace the sample data.", "Allow") { onAccess(miss) }
+                    else if (remember(world.version) { Access.needsPlace(ctx, spec.needs) }) Notice("location_on", "Choose a place to replace the sample weather.", "Choose", onPlace)
                     when (tab) {
                         0 -> StyleTab(cfg, state, { cfg = it }) {
                             Heading("Save this look")

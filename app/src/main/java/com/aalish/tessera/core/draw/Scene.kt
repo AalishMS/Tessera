@@ -82,6 +82,8 @@ class Scene(
         cfg.backdrop == Backdrop.Clear -> min(6f, s * 0.05f)
         else -> (s * 0.105f).coerceIn(9f, 20f)
     }
+    /** True when nothing at all is painted behind the content, so it may run to the edges. */
+    val bare get() = cfg.backdrop == Backdrop.Clear
     /** The whole widget inset by [pad]. */
     val area: RectF get() = RectF(pad, pad, w - pad, h - pad)
 

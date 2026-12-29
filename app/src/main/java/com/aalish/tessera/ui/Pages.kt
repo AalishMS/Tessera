@@ -217,6 +217,12 @@ fun WeatherPage(onBack: () -> Unit) {
             }
             if (hits.isEmpty()) {
                 PillButton("Use my location", "my_location", Modifier.fillMaxWidth(), quiet = true) { if (Weather.hasLocation(ctx)) { busy = true; run.launch { choose(Weather.here(ctx)) } } else ask.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
+                // The time zone already names a likely city, which saves both typing and a permission.
+                val guess = remember { java.util.TimeZone.getDefault().id.substringAfterLast('/').replace('_', ' ').replace("Katmandu", "Kathmandu").replace("Calcutta", "Kolkata") }
+                if (store.place == null && !guess.contains("GMT") && !guess.contains("UTC")) {
+                    Spacer(Modifier.height(10.dp))
+                    PillButton("Use $guess", "location_on", Modifier.fillMaxWidth(), quiet = true) { busy = true; run.launch { runCatching { Weather.search(guess).firstOrNull() }.getOrNull().let { if (it != null) choose(it) else { busy = false; note = "Search needs an internet connection." } } } }
+                }
                 note?.let { Text(it, Modifier.padding(top = 12.dp, start = 6.dp), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant) }
                 Heading("Units")
                 Segments(listOf(false to "Celsius", true to "Fahrenheit"), f) { x -> f = x; store.fahrenheit = x; if (store.place != null) choose(store.place) }

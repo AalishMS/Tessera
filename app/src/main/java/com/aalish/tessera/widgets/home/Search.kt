@@ -137,7 +137,7 @@ val togglesSpec = WidgetSpec(
 private fun bestCols(n: Int, w: Float, h: Float) = (1..n).maxBy { k -> val r = (n + k - 1) / k; min(w / k, h / r) * 100 - (r * k - n) }
 
 private fun Scene.knobRound(list: List<Knob>) {
-    val inset = if (c.clear) 2f else pad * 0.7f
+    val inset = if (bare) 2f else pad * 0.7f
     val bw = w - inset * 2; val bh = h - inset * 2
     val n = list.size
     val cols = bestCols(n, bw, bh); val rows = (n + cols - 1) / cols
@@ -157,7 +157,7 @@ private fun Scene.knobRound(list: List<Knob>) {
 }
 
 private fun Scene.knobTiles(list: List<Knob>) {
-    val inset = if (c.clear) 0f else pad * 0.7f
+    val inset = if (bare) 0f else pad * 0.7f
     val gap = 7f
     val bw = w - inset * 2; val bh = h - inset * 2
     val n = list.size

@@ -44,11 +44,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -111,7 +115,7 @@ fun SharedTransitionScope.Gallery(scope: AnimatedVisibilityScope, grid: LazyStag
         val full = maxWidth - side * 2
         val half = (full - gap) / 2
         LazyVerticalStaggeredGrid(
-            StaggeredGridCells.Fixed(2), Modifier.fillMaxSize(), grid,
+            StaggeredGridCells.Fixed(2), Modifier.fillMaxSize().fadeUnderStatusBar(), grid,
             contentPadding = PaddingValues(start = side, end = side, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 14.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 110.dp),
             verticalItemSpacing = 16.dp, horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
@@ -138,8 +142,8 @@ fun SharedTransitionScope.Gallery(scope: AnimatedVisibilityScope, grid: LazyStag
             items(tiles, key = { it.spec.id + "/" + it.style }, span = { if (it.spec.cols > 2) StaggeredGridItemSpan.FullLine else StaggeredGridItemSpan.SingleLane }) { t ->
                 val (_, w, h) = hang(t.spec, half, full)
                 val cfg = remember(house, t) { t.spec.newConfig(t.style).let { b -> house?.let { b.wearing(it) } ?: b } }
-                Column(Modifier.animateItem(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.press("Customize ${t.label}") { onOpen(cfg) }) {
+                Column(Modifier.animateItem().press("Customize ${t.label}") { onOpen(cfg) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box {
                         Face(cfg, w, h, Modifier.sharedElement(rememberSharedContentState("face/${t.spec.id}/${t.style}"), scope))
                     }
                     Spacer(Modifier.height(7.dp))
@@ -147,6 +151,17 @@ fun SharedTransitionScope.Gallery(scope: AnimatedVisibilityScope, grid: LazyStag
                 }
             }
         }
+    }
+}
+
+/** Scrolled content dissolves before it reaches the clock and battery. */
+@Composable
+fun Modifier.fadeUnderStatusBar(): Modifier {
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    return this.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val e = (top + 14.dp).toPx()
+        drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.62f to Color.Black.copy(alpha = 0.12f), 1f to Color.Black, startY = 0f, endY = e), size = androidx.compose.ui.geometry.Size(size.width, e), blendMode = BlendMode.DstIn)
     }
 }
 

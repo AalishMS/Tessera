@@ -57,6 +57,7 @@ class SystemReceiver : BroadcastReceiver() {
 class PinnedReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         val id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)
+        if (id > 0) Toast.makeText(ctx, "Added to your home screen", Toast.LENGTH_SHORT).show()
         if (id > 0) async { Updater.update(ctx.applicationContext, listOf(id)); Store.get(ctx).touch() }
     }
 }
