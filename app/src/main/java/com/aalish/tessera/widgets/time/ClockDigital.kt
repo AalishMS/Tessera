@@ -2,6 +2,7 @@ package com.aalish.tessera.widgets.time
 
 import android.graphics.RectF
 import com.aalish.tessera.core.draw.Align
+import com.aalish.tessera.core.draw.Fonts
 import com.aalish.tessera.core.draw.Scene
 import com.aalish.tessera.core.draw.Voice
 import com.aalish.tessera.core.model.Action
@@ -117,8 +118,8 @@ private fun Scene.stack(date: Boolean) {
         if (showDate) stripDate(left + p.width + 14)
         return
     }
-    val side = wide && date && w >= 250
-    val below = !side && date && h > w * 1.25f && h > 210
+    val side = date && w >= 250 && w > h * 1.25f
+    val below = !side && date && h > w * 1.25f && h >= 180
     val lead = 0.18f
     val dateH = if (below) 36f else 0f
     val size = fitClock(H24, if (side) a.width() * 0.5f else a.width(), (a.height() - dateH) / (2 + lead), wt)
@@ -302,8 +303,22 @@ private fun Scene.capsule(date: Boolean) {
         dateDraw(l, x, cy - l.height / 2, Align.Start)
         calendarTap(RectF(x - 8, 0f, w, h))
     } else {
-        val ph = (a.height() * 0.5f).coerceAtMost(a.width() * 0.62f)
-        val l = dateFit(a.width() - 8, (s * 0.14f).coerceIn(18f, 34f), (s * 0.08f).coerceIn(13f, 18f))
+        val narrow = a.width() < 124 && h > w * 1.3f
+        val ph = if (narrow) a.height() * 0.6f else (a.height() * 0.5f).coerceAtMost(a.width() * 0.62f)
+        val l = dateFit(a.width() - 4, (s * 0.14f).coerceIn(17f, 34f), (s * 0.08f).coerceIn(13f, 18f))
+        if (narrow) {
+            val r = RectF(a.left, a.top, a.right, a.top + ph)
+            rect(r, c.accent, r.width() / 2)
+            val lead = 0.24f
+            val size = fitClock(H24, r.width() * 0.62f, ph * 0.58f / (2 + lead), wt)
+            val dh = digitH(size, wt)
+            val top = r.centerY() - dh * (2 + lead) / 2
+            clock(H24, H12, cx, top + dh, size, c.onAccent, Align.Center, wt)
+            clock("mm", "mm", cx, top + dh * (2 + lead), size, c.onAccent, Align.Center, wt)
+            dateDraw(l, cx, r.bottom + (a.bottom - r.bottom - l.height) / 2 + 1, Align.Center)
+            calendarTap(RectF(0f, r.bottom + 4, w, h))
+            return
+        }
         val gap = (a.height() - ph - l.height) * 0.42f
         val top = a.top + (a.height() - ph - gap - l.height) / 2
         val r = RectF(a.left, top, a.right, top + ph)
@@ -316,15 +331,18 @@ private fun Scene.capsule(date: Boolean) {
 }
 
 /**
- * Hours so large that the panel's bottom edge cuts them. Live text cannot be clipped, so the crop is only
- * used where the widget's own straight edge does it: a full-bleed rounded panel. Elsewhere the hours sit whole.
+ * Hours so large that the panel's bottom edge cuts them. Drawn text is clipped to the panel. With the system
+ * font the digits are a native view that cannot be clipped, so the crop is then only used where the widget's
+ * own straight edge does it: a full-bleed rounded panel. On bare wallpaper the hours sit whole.
  */
 private fun Scene.oversized(date: Boolean) {
     val a = area
     val wt = 800
-    val canCrop = cfg.margin == 0f && !c.clear && (cfg.shape == PanelShape.Squircle || cfg.shape == PanelShape.Rounded)
+    val strict = cfg.margin == 0f && !c.clear && (cfg.shape == PanelShape.Squircle || cfg.shape == PanelShape.Rounded)
+    val canCrop = !bare && (cfg.font != Fonts.SYSTEM || strict)
     val bleed = if (canCrop) 0.17f else 0f
-    val x0 = max(a.left, cfg.corner * 0.72f)
+    val native = cfg.font == Fonts.SYSTEM
+    val x0 = if (native) max(a.left, cfg.corner * 0.72f) else a.left
     val draw = {
         if (strip) {
             val showDate = date && w > 250
@@ -353,14 +371,16 @@ private fun Scene.oversized(date: Boolean) {
                 calendarTap(RectF(0f, 0f, w, a.top + cap + 12))
             }
         } else {
-            val size = fitClock(H24, w - x0 * 2, (h * 0.6f) / (1 - bleed), wt)
+            // Tall and narrow: let the panel's sides take a sliver of the hours as well.
+            val over = canCrop && !native && h > w * 1.3f
+            val size = fitClock(H24, if (over) w * 1.1f else w - x0 * 2, (h * 0.6f) / (1 - bleed), wt)
             val dh = digitH(size, wt)
             val base = if (canCrop) h + dh * bleed else a.bottom
             clock(H24, H12, cx, base, size, c.text, Align.Center, wt)
             val topOfHours = base - dh
-            val ms = fitClock("mm", a.width() * 0.5f, (topOfHours - a.top) * 0.46f, 600)
+            val ms = fitClock("mm", a.width() * 0.5f, min((topOfHours - a.top) * 0.46f, dh * 0.6f), 600)
             clock("mm", "mm", w - x0, topOfHours - dh * 0.13f, ms, c.accent, Align.End, 600)
-            if (date && a.width() > 120) {
+            if (date && a.width() > 84 && topOfHours - dh * 0.13f - digitH(ms, 600) > a.top + 40) {
                 val ds = 13.5f
                 val cap = digitH(ds, 600, Voice.Label)
                 clock("EEE", "EEE", x0 + 1, a.top + cap, ds, c.text, Align.Start, 600, Voice.Label)
@@ -369,7 +389,6 @@ private fun Scene.oversized(date: Boolean) {
             }
         }
     }
-    // In previews the text is ordinary paint, so clip it to the panel the way the widget's edge will.
     if (canCrop) clipped(panelPath()) { draw() } else draw()
 }
 
@@ -383,19 +402,35 @@ private fun Scene.glance(date: Boolean) {
     val gap = (h * 0.07f).coerceIn(10f, 18f)
     tile(bar, c.tile, min(innerRadius(), barH / 2))
     val ic = barH / 2
-    icon("calendar_today", bar.left + ic + 2, bar.centerY(), 17f, c.accent)
     val ds = 14f
     // The alarm shortcut goes before the date gets abbreviated beyond recognition.
-    val button = clockWidth("EEE d MMM", ds, 500, Voice.Label) <= bar.width() - barH * 2 - 4
+    val short = clockWidth("EEE d MMM", ds, 500, Voice.Label)
+    val button = short <= bar.width() - barH * 2 - 4
+    val glyph = short <= bar.width() - barH - 8
     val room = bar.width() - barH * (if (button) 2 else 1) - 8
-    val p = listOf("EEEE d MMMM", "EEE d MMM", "EEE d").firstOrNull { clockWidth(it, ds, 500, Voice.Label) <= room } ?: "d"
-    clockMid(p, p, bar.left + barH, bar.centerY(), ds, c.text, Align.Start, 500, Voice.Label)
+    if (glyph) {
+        icon("calendar_today", bar.left + ic + 2, bar.centerY(), 17f, c.accent)
+        val p = listOf("EEEE d MMMM", "EEE d MMM").first { clockWidth(it, ds, 500, Voice.Label) <= room }
+        clockMid(p, p, bar.left + barH, bar.centerY(), ds, c.text, Align.Start, 500, Voice.Label)
+    } else {
+        val p = "EEE d MMM"
+        clockMid(p, p, bar.centerX(), bar.centerY(), clockSize(p, bar.width() - 16, ds, 500, Voice.Label), c.text, Align.Center, 500, Voice.Label)
+    }
     if (button) {
         circle(bar.right - ic, bar.centerY(), ic - 6, c.accent)
         icon("alarm", bar.right - ic, bar.centerY(), (ic - 6) * 1.25f, c.onAccent)
     }
     calendarTap(RectF(0f, bar.top - gap / 2, if (button) bar.right - barH - 4 else w, h))
 
+    if (h > w * 1.3f) {
+        // Narrow and tall: stack the time so it keeps its presence.
+        val lead = 0.2f
+        val size = fitClock(H24, a.width(), (bar.top - gap - a.top) / (2 + lead), wt)
+        val dh = digitH(size, wt)
+        clock(H24, H12, a.left - size * 0.03f, a.top + 2 + dh, size, c.text, Align.Start, wt)
+        clock("mm", "mm", a.left - size * 0.03f, a.top + 2 + dh * (2 + lead), size, c.accent, Align.Start, wt)
+        return
+    }
     val ampmSize = 14f
     val ampm = if (d.use24h) 0f else measure("AM", ampmSize, 600) + 8
     val size = fitClock(tp, a.width() - ampm, bar.top - gap - a.top, wt)

@@ -3,5 +3,5 @@ package com.aalish.tessera.widgets.time
 import com.aalish.tessera.core.model.WidgetSpec
 
 val timeWidgets: List<WidgetSpec> = listOf(
-    clockDigitalSpec, clockAnalogSpec,
+    clockDigitalSpec, clockAnalogSpec, clockWordsSpec, clockFlipSpec, clockWorldSpec,
 )

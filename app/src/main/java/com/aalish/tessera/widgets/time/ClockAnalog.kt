@@ -30,7 +30,7 @@ val clockAnalogSpec = WidgetSpec(
     ),
     options = listOf(
         OptionSpec.Toggle("seconds", "Second hand", true),
-        OptionSpec.Choice("beside", "Beside the dial when wide", listOf("date" to "Date", "time" to "Time", "none" to "Nothing"), "date"),
+        OptionSpec.Choice("beside", "Next to the dial when there is room", listOf("date" to "Date", "time" to "Time", "none" to "Nothing"), "date"),
     ),
     refresh = Refresh.Daily,
     panel = PanelMode.Own,
@@ -46,14 +46,18 @@ val clockAnalogSpec = WidgetSpec(
     val sec = cfg.flag("seconds", true)
     val beside = cfg.opt("beside", "date")
     val side = wide && w >= 200 && beside != "none"
+    val below = !side && h >= w * 1.4f && w >= 100 && beside != "none"
     val dial: RectF
     // How far inside the dial square a circle can reach without leaving the shape.
     val reach = when (cfg.shape) { PanelShape.Cookie -> 0.9f; PanelShape.Flower -> 0.84f; PanelShape.Clover -> 0.74f; else -> 1f }
     var r: Float
-    if (side) {
+    if (side || below) {
+        // The dial shares the widget with words, so it becomes a tile in the user's shape on a plain panel.
         panel(shape = if (roundShape) PanelShape.Squircle else cfg.shape)
         val inset = when { bare -> 1f; roundShape -> pad * 0.62f; else -> pad * 0.2f }
-        dial = RectF(inset, inset, h - inset, h - inset)
+        // When tall, the dial and the words under it are centred as one group.
+        val top = if (side) inset else max(inset, (h - (w - inset * 2) - 52f) / 2)
+        dial = if (side) RectF(inset, inset, h - inset, h - inset) else RectF(inset, top, w - inset, top + w - inset * 2)
         if (roundShape && !bare) path(Shapes.panel(dial, cfg.shape, cfg.corner), c.tile)
         r = dial.width() / 2 * (if (roundShape) reach else 1f) - if (roundShape) 0f else pad * 0.3f
     } else if (roundShape) {
@@ -80,30 +84,33 @@ val clockAnalogSpec = WidgetSpec(
         "orbit" -> orbit(x, y, r, sec)
         else -> soft(x, y, r, sec)
     }
-    if (side) {
-        val left = dial.right + (h * 0.1f).coerceIn(10f, 22f)
-        val maxW = w - pad - left
+    if (side || below) {
+        val left = if (side) dial.right + (h * 0.1f).coerceIn(10f, 22f) else cx
+        val maxW = if (side) w - pad - left else w - pad * 2
+        val al = if (side) Align.Start else Align.Center
+        val mid = if (side) cy else min(dial.bottom + 30f, (dial.bottom + h - pad * 0.5f) / 2)
+        val room = if (side) h else 130f
         if (beside == "time") {
-            val ds = (h * 0.085f).coerceIn(12.5f, 17f)
+            val ds = (room * 0.085f).coerceIn(12.5f, 17f)
             val cap = digitH(ds, 500, Voice.Label)
-            val size = fitClock(hourPattern("HH:mm", "h:mm"), maxW, h * 0.3f, 600)
+            val size = fitClock(hourPattern("HH:mm", "h:mm"), maxW, room * 0.3f - (if (side) 0f else ds), 600)
             val dh = digitH(size, 600)
-            val top = cy - (dh + ds * 0.9f + cap) / 2
-            clock("HH:mm", "h:mm", left - size * 0.03f, top + dh, size, c.text, Align.Start, 600)
+            val top = mid - (dh + ds * 0.9f + cap) / 2
+            clock("HH:mm", "h:mm", left - (if (side) size * 0.03f else 0f), top + dh, size, c.text, al, 600)
             val p = if (clockWidth("EEEE d MMMM", ds, 500, Voice.Label) <= maxW) "EEEE d MMMM" else "EEE d MMM"
-            clock(p, p, left, top + dh + ds * 0.9f + cap, clockSize(p, maxW, ds, 500, Voice.Label), c.dim, Align.Start, 500, Voice.Label)
+            clock(p, p, left, top + dh + ds * 0.9f + cap, clockSize(p, maxW, ds, 500, Voice.Label), c.dim, al, 500, Voice.Label)
         } else {
-            val big = (h * 0.19f).coerceIn(18f, 44f)
+            val big = (room * 0.19f).coerceIn(17f, 44f)
             val v = if (big >= 26f) Voice.Display else Voice.Label
             val s1 = clockSize("EEEE", maxW, big, 600, v)
-            val s2 = clockSize("d MMMM", maxW, (h * 0.09f).coerceIn(13f, 20f), 500, Voice.Label)
+            val s2 = clockSize("d MMMM", maxW, (room * 0.09f).coerceIn(13f, 20f), 500, Voice.Label)
             val c1 = digitH(s1, 600, v)
             val c2 = digitH(s2, 500, Voice.Label)
-            val top = cy - (c1 + s2 * 0.75f + c2) / 2
-            clock("EEEE", "EEEE", left, top + c1, s1, c.text, Align.Start, 600, v)
-            clock("d MMMM", "d MMMM", left, top + c1 + s2 * 0.75f + c2, s2, c.dim, Align.Start, 500, Voice.Label)
+            val top = mid - (c1 + s2 * 0.75f + c2) / 2
+            clock("EEEE", "EEEE", left, top + c1, s1, c.text, al, 600, v)
+            clock("d MMMM", "d MMMM", left, top + c1 + s2 * 0.75f + c2, s2, c.dim, al, 500, Voice.Label)
         }
-        tap(RectF(left - 6, 0f, w, h), Action.CalendarAt(nowMs))
+        tap(if (side) RectF(left - 6, 0f, w, h) else RectF(0f, dial.bottom, w, h), Action.CalendarAt(nowMs))
     }
 }
 
@@ -123,6 +130,8 @@ private fun Scene.tick(x: Float, y: Float, deg: Float, r0: Float, r1: Float, wid
 
 /** Fat rounded hands and nothing else: the dial shape does the talking. */
 private fun Scene.soft(x: Float, y: Float, r: Float, sec: Boolean) {
+    // With no panel there is no dial edge, so a ring of dots stands in for it.
+    if (bare) for (i in 0 until 12) { val (px, py) = polar(x, y, r * 0.92f, i * 30f); circle(px, py, max(r * (if (i % 3 == 0) 0.032f else 0.02f), 1.2f), if (i % 3 == 0) c.dim else c.faint) }
     analog(x, y, r,
         second = if (sec) ({ circle(0f, -r * 0.82f, max(r * 0.05f, 2f), c.accent3) }) else null,
         minute = { hand(0f, r * 0.68f, r * 0.115f, c.accent) },
@@ -156,7 +165,7 @@ private fun Scene.dots(x: Float, y: Float, r: Float, sec: Boolean) {
     analog(x, y, r,
         second = if (sec) ({ circle(0f, -ring, max(r * 0.06f, 2.4f), c.accent) }) else null,
         minute = {
-            hand(0f, r * 0.64f, max(r * 0.06f, 2.4f), c.text)
+            hand(0f, r * 0.68f, max(r * 0.06f, 2.4f), c.text)
             circle(0f, 0f, r * 0.05f, c.text)
         },
         hour = { hand(0f, r * 0.42f, max(r * 0.095f, 3.4f), c.accent) },
@@ -230,15 +239,15 @@ private fun Scene.dateWindow(x: Float, y: Float, r: Float, sec: Boolean) {
     val out = r * 0.93f
     val window = r >= 50
     for (i in 0 until 60) {
-        if (i == 15 && window) continue
+        if (i in 14..16 && window) continue
         if (i % 5 == 0) tick(x, y, i * 6f, out - r * 0.11f, out, max(r * 0.026f, 1.4f), c.text)
         else if (r >= 52) tick(x, y, i * 6f, out - r * 0.035f, out, max(r * 0.012f, 0.9f), c.faint)
     }
     if (window) {
         val ww = r * 0.34f
         val wh = r * 0.25f
-        val box = RectF(x + out - ww, y - wh / 2, x + out, y + wh / 2)
-        rect(box, c.tile, wh * 0.28f)
+        val box = RectF(x + out - ww - r * 0.02f, y - wh / 2, x + out - r * 0.02f, y + wh / 2)
+        rect(box, c.track, wh * 0.28f)
         textMid(format("d"), box.centerX(), box.centerY(), max(r * 0.17f, 11f), c.text, Align.Center, 600, Voice.Label)
     }
     analog(x, y, r,
