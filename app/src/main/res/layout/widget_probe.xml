@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- See SizeProbe: shows the face while the list's address reveals the real widget size. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/no_outline"
+    android:clipToOutline="true">
+    <ImageView
+        android:id="@+id/face"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY" />
+    <ListView
+        android:id="@+id/probe"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:divider="@null" />
+</FrameLayout>
