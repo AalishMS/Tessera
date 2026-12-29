@@ -473,6 +473,14 @@ class Scene(
 
     private fun child(cv: Canvas, cw: Float, ch: Float) = Scene(ctx, cv, cw, ch, u, 0f, 0f, cfg, c, d, state, null)
 
+    /** Runs [block] on this same surface with other colour roles, e.g. ones grown from album art. */
+    fun recolored(colors: WColors, block: Scene.() -> Unit) {
+        val other = Scene(ctx, canvas, w, h, u, ox, oy, cfg, colors, d, state, sink)
+        other.description = description
+        other.block()
+        description = other.description
+    }
+
     // ---- shared states ---------------------------------------------------------------------------------------
 
     /** Quiet full-widget prompt for missing data or permission. Tapping it runs [action]. */
