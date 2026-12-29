@@ -81,7 +81,8 @@ object Weather {
         val store = Store.get(ctx)
         val saved = store.place ?: return@withContext Result.success(null)
         val old = store.weather
-        if (!force && old != null && System.currentTimeMillis() - old.updated < STALE_MS) return@withContext Result.success(old)
+        val fits = old != null && (old.unit == "F") == store.fahrenheit
+        if (!force && old != null && fits && System.currentTimeMillis() - old.updated < STALE_MS) return@withContext Result.success(old)
         runCatching {
             val place = if (saved.auto) here(ctx)?.also { store.place = it } ?: saved else saved
             val w = load(place, store.fahrenheit)
