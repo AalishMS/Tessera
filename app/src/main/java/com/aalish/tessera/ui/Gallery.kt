@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -143,7 +144,8 @@ fun SharedTransitionScope.Gallery(scope: AnimatedVisibilityScope, grid: LazyStag
                 val (_, w, h) = hang(t.spec, half, full)
                 val cfg = remember(house, t) { t.spec.newConfig(t.style).let { b -> house?.let { b.wearing(it) } ?: b } }
                 Column(Modifier.animateItem().press("Customize ${t.label}") { onOpen(cfg) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box {
+                    // The caption below names it; the face would only repeat that to a screen reader.
+                    Box(Modifier.clearAndSetSemantics {}) {
                         Face(cfg, w, h, Modifier.sharedElement(rememberSharedContentState("face/${t.spec.id}/${t.style}"), scope))
                     }
                     Spacer(Modifier.height(7.dp))

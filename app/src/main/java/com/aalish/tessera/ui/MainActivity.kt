@@ -52,6 +52,12 @@ sealed class Dest {
 class MainActivity : ComponentActivity() {
     private var route by mutableStateOf<Pair<String, Int>?>(null)
 
+    /** Opening the app always brings placed widgets back to life, e.g. after a force stop cut an update short. */
+    override fun onStart() {
+        super.onStart()
+        Updater.launchUpdate(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

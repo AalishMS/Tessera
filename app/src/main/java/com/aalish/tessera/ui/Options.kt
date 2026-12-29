@@ -50,6 +50,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.aalish.tessera.core.data.AppEntry
@@ -228,7 +230,7 @@ private fun PhotoRow(o: OptionSpec.Photos, value: String, onChange: (String) -> 
     val c = MaterialTheme.colorScheme
     Heading(o.label, Modifier, if (o.max > 1) "${list.size} of ${o.max}" else null)
     Row(Modifier.bleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.press("Add photos") { val r = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly); if (o.max > 1) many.launch(r) else single.launch(r) }.size(84.dp).clip(RoundedCornerShape(24.dp)).background(c.primaryContainer), Alignment.Center) { Sym("add_photo_alternate", 30.dp, c.onPrimaryContainer) }
+        Box(Modifier.press("Add photos") { val r = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly); if (o.max > 1) many.launch(r) else single.launch(r) }.semantics { contentDescription = "Add photos" }.size(84.dp).clip(RoundedCornerShape(24.dp)).background(c.primaryContainer), Alignment.Center) { Sym("add_photo_alternate", 30.dp, c.onPrimaryContainer) }
         list.forEach { p ->
             val img by produceState<ImageBitmap?>(null, p) { this.value = withContext(Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(p, android.graphics.BitmapFactory.Options().apply { inSampleSize = 6 })?.asImageBitmap() }.getOrNull() } }
             Box(Modifier.size(84.dp)) {

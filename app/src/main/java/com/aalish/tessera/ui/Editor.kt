@@ -81,6 +81,7 @@ import com.aalish.tessera.core.draw.Fonts
 import com.aalish.tessera.core.model.Backdrop
 import com.aalish.tessera.core.model.ColorSource
 import com.aalish.tessera.core.model.Looks
+import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.PaletteStyle
 import com.aalish.tessera.core.model.PanelMode
 import com.aalish.tessera.core.model.PanelShape
@@ -136,7 +137,8 @@ fun SharedTransitionScope.Editor(
     var cols by remember { mutableIntStateOf(startSize?.let { grid.colsOf(it.first) } ?: min(spec.cols, grid.cols)) }
     var rows by remember { mutableIntStateOf(startSize?.let { grid.rowsOf(it.second) } ?: spec.rows) }
     var exact by remember { mutableStateOf(startSize) }
-    var tab by remember { mutableIntStateOf(0) }
+    // A placed photo frame with no photo, or a note, was opened to fill it in, not to restyle it.
+    var tab by remember { mutableIntStateOf(if (widgetId != null && spec.options.any { (it is OptionSpec.Photos && start.opt(it.key).isBlank()) || (it is OptionSpec.Text && it.lines > 1) }) TABS.lastIndex else 0) }
     val state = remember(world.version) { widgetId?.let { store.state(it) } }
     BackHandler(onBack = onClose)
 
@@ -270,12 +272,14 @@ private fun StyleTab(cfg: WidgetConfig, state: Map<String, String>?, onChange: (
             Heading("Face", end = "${spec.styles.size} to choose from")
             val w = grid.w(min(spec.cols, grid.cols)); val h = grid.h(spec.rows)
             val zoom = 104f / h * if (spec.rows == 1) 0.62f else 1f
+            // Five empty frames say nothing about five styles, so those borrow the sample picture.
+            val shown = if (spec.options.any { it is OptionSpec.Photos && cfg.opt(it.key).isBlank() }) null else state
             LazyRow(Modifier.bleed(20.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(spec.styles) { s ->
                     val on = s.id == cfg.style
                     Column(Modifier.press("Use ${s.label}") { onChange(cfg.copy(style = s.id)) }, horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.clip(RoundedCornerShape(24.dp)).background(if (on) c.secondaryContainer else c.surfaceContainer).then(if (on) Modifier.border(2.5.dp, c.primary, RoundedCornerShape(24.dp)) else Modifier).padding(11.dp)) {
-                            Face(cfg.copy(style = s.id), w.dp, h.dp, zoom = zoom, state = state, ambient = LocalWorld.current.ambient.let { com.aalish.tessera.core.render.Ambient(it.seed, it.dark, !it.dark, it.seeds, it.systemSeed) })
+                            Face(cfg.copy(style = s.id), w.dp, h.dp, zoom = zoom, state = shown, ambient = LocalWorld.current.ambient.let { com.aalish.tessera.core.render.Ambient(it.seed, it.dark, !it.dark, it.seeds, it.systemSeed) })
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(s.label, style = MaterialTheme.typography.labelMedium, color = if (on) c.onSurface else c.onSurfaceVariant)
