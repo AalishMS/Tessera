@@ -28,7 +28,7 @@ object SampleData {
                 hours = List(48) { i ->
                     val t = hour.plusHours(i.toLong())
                     val x = 18.5 + 4.6 * cos((t.hour - 15) / 24.0 * 2 * PI) + if (i % 5 == 0) 0.4 else 0.0
-                    HourPoint(ms(t), x, if (i in 6..9) Sky.Rain else if (i % 4 == 0) Sky.Cloudy else Sky.PartlyCloudy, if (i in 5..10) 70 - (i - 7) * (i - 7) * 8 else 5, t.hour in 7..18, 10.0 + i % 7, maxOf(0.0, 6 - kotlin.math.abs(t.hour - 13) * 1.0))
+                    HourPoint(ms(t), if (i == 0) 21.0 else x, if (i == 0) Sky.PartlyCloudy else if (i in 6..9) Sky.Rain else if (i % 4 == 0) Sky.Cloudy else Sky.PartlyCloudy, if (i in 5..10) 70 - (i - 7) * (i - 7) * 8 else 5, t.hour in 7..18, 10.0 + i % 7, maxOf(0.0, 6 - kotlin.math.abs(t.hour - 13) * 1.0))
                 },
                 days = List(7) { i ->
                     DayPoint(mid.plusDays(i.toLong()).toLocalDate().toString(), 23.0 - i % 3 * 1.7 + i * 0.2, 14.0 + i % 4 * 0.9, skies[i], listOf(10, 5, 80, 45, 0, 90, 20)[i],

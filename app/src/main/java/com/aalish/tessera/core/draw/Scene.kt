@@ -108,7 +108,7 @@ class Scene(
 
     private fun fill(color: Int, shader: Shader? = null) = fillPaint.also { it.color = if (shader != null) Color.BLACK or (color and 0xFF000000.toInt()) else color; it.shader = shader }
     private fun stroke(color: Int, width: Float, round: Boolean, shader: Shader? = null) = strokePaint.also {
-        it.color = color; it.shader = shader; it.strokeWidth = width; it.strokeCap = if (round) Paint.Cap.ROUND else Paint.Cap.BUTT
+        it.color = if (shader != null) color or (255 shl 24) else color; it.shader = shader; it.strokeWidth = width; it.strokeCap = if (round) Paint.Cap.ROUND else Paint.Cap.BUTT
     }
 
     fun linear(x0: Float, y0: Float, x1: Float, y1: Float, vararg colors: Int, stops: FloatArray? = null): Shader =

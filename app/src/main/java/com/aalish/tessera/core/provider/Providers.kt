@@ -10,7 +10,15 @@ class ClockFlipProvider : FaceProvider("clock_flip")
 class ClockWorldProvider : FaceProvider("clock_world")
 class WeatherProvider : FaceProvider("weather")
 class ForecastProvider : FaceProvider("forecast")
+class SunProvider : FaceProvider("sun")
 class MoonProvider : FaceProvider("moon")
+class AirProvider : FaceProvider("air")
+class BatteryProvider : FaceProvider("battery")
+class PhoneProvider : FaceProvider("phone")
+class StepsProvider : FaceProvider("steps")
+class ScreenTimeProvider : FaceProvider("screen_time")
+class MusicProvider : FaceProvider("music")
+class PhotoProvider : FaceProvider("photo")
 class BentoProvider : FaceProvider("bento")
 class GlanceProvider : FaceProvider("glance")
 class RingsProvider : FaceProvider("rings")
@@ -32,7 +40,15 @@ val PROVIDERS: Map<String, KClass<out FaceProvider>> = mapOf(
     "clock_world" to ClockWorldProvider::class,
     "weather" to WeatherProvider::class,
     "forecast" to ForecastProvider::class,
+    "sun" to SunProvider::class,
     "moon" to MoonProvider::class,
+    "air" to AirProvider::class,
+    "battery" to BatteryProvider::class,
+    "phone" to PhoneProvider::class,
+    "steps" to StepsProvider::class,
+    "screen_time" to ScreenTimeProvider::class,
+    "music" to MusicProvider::class,
+    "photo" to PhotoProvider::class,
     "bento" to BentoProvider::class,
     "glance" to GlanceProvider::class,
     "rings" to RingsProvider::class,

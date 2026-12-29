@@ -46,7 +46,7 @@ val forecastSpec = WidgetSpec(
 }
 
 private fun Scene.dayLabel(i: Int, date: String, short: Boolean = false): String =
-    if (i == 0) (if (short) "Now" else "Today") else format("EEE", runCatching { LocalDate.parse(date) }.getOrDefault(d.today.plusDays(i.toLong())).atStartOfDay(d.now.zone))
+    if (i == 0 && !short) "Today" else format("EEE", runCatching { LocalDate.parse(date) }.getOrDefault(d.today.plusDays(i.toLong())).atStartOfDay(d.now.zone))
 
 // ---- hours: a temperature curve with rain underneath ----------------------------------------------------------------
 

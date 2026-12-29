@@ -23,7 +23,7 @@ enum class Sky(val label: String) {
     Rain("Rain"), HeavyRain("Heavy rain"), Snow("Snow"), Sleet("Sleet"), Thunder("Thunderstorm")
 }
 
-@Serializable class HourPoint(val time: Long, val temp: Double, val sky: Sky, val rainChance: Int, val day: Boolean, val wind: Double = 0.0, val uv: Double = 0.0)
+@Serializable data class HourPoint(val time: Long, val temp: Double, val sky: Sky, val rainChance: Int, val day: Boolean, val wind: Double = 0.0, val uv: Double = 0.0)
 @Serializable class DayPoint(val date: String, val hi: Double, val lo: Double, val sky: Sky, val rainChance: Int, val sunrise: Long, val sunset: Long, val uv: Double)
 
 /** Temperatures are already in the user's unit; [unit] is "C" or "F". Times are epoch millis. */

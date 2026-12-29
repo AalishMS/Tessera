@@ -130,9 +130,41 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_forecast" />
         </receiver>
+        <receiver android:name=".core.provider.SunProvider" android:exported="true" android:label="@string/face_sun">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_sun" />
+        </receiver>
         <receiver android:name=".core.provider.MoonProvider" android:exported="true" android:label="@string/face_moon">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_moon" />
+        </receiver>
+        <receiver android:name=".core.provider.AirProvider" android:exported="true" android:label="@string/face_air">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_air" />
+        </receiver>
+        <receiver android:name=".core.provider.BatteryProvider" android:exported="true" android:label="@string/face_battery">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_battery" />
+        </receiver>
+        <receiver android:name=".core.provider.PhoneProvider" android:exported="true" android:label="@string/face_phone">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_phone" />
+        </receiver>
+        <receiver android:name=".core.provider.StepsProvider" android:exported="true" android:label="@string/face_steps">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_steps" />
+        </receiver>
+        <receiver android:name=".core.provider.ScreenTimeProvider" android:exported="true" android:label="@string/face_screen_time">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_screen_time" />
+        </receiver>
+        <receiver android:name=".core.provider.MusicProvider" android:exported="true" android:label="@string/face_music">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_music" />
+        </receiver>
+        <receiver android:name=".core.provider.PhotoProvider" android:exported="true" android:label="@string/face_photo">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_photo" />
         </receiver>
         <receiver android:name=".core.provider.BentoProvider" android:exported="true" android:label="@string/face_bento">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>

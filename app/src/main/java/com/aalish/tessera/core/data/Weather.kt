@@ -110,6 +110,7 @@ object Weather {
         val nowS = System.currentTimeMillis() / 1000
         val from = t.indexOfLast { it <= nowS }.coerceAtLeast(0)
         val hours = (from until minOf(t.size, from + 48)).map { HourPoint((t[it] * 1000).toLong(), temp[it], sky(wc[it].toInt()), pr[it].toInt(), isDay[it] > 0, wind[it], uv[it]) }
+            .toMutableList().apply { if (isNotEmpty()) this[0] = this[0].copy(temp = cur.d("temperature_2m"), sky = sky(cur.d("weather_code").toInt())) }
         val dt = dy.list("time"); val hi = dy.list("temperature_2m_max"); val lo = dy.list("temperature_2m_min"); val dc = dy.list("weather_code")
         val sr = dy.list("sunrise"); val ss = dy.list("sunset"); val du = dy.list("uv_index_max"); val dp = dy.list("precipitation_probability_max")
         val days = dt.indices.map { DayPoint(Instant.ofEpochSecond(dt[it].toLong()).atZone(zone).toLocalDate().toString(), hi[it], lo[it], sky(dc[it].toInt()), dp[it].toInt(), (sr[it] * 1000).toLong(), (ss[it] * 1000).toLong(), du[it]) }

@@ -282,6 +282,6 @@ private fun Scene.moonWeek(m: MoonNow, south: Boolean) {
         val e = if (d.sample) (m.elong + i * 12.19) % 360 else moonElongation(t)
         val x = a.left + cw * (i + 0.5f)
         moonDisc(x, top + moonsH / 2, r, e, south, halo = false)
-        text(if (i == 0) "Now" else format("EEE", t), x, a.bottom, 11.5f, if (i == 0) c.text else c.dim, Align.Center, if (i == 0) 700 else 500)
+        text(format("EEE", t), x, a.bottom, 11.5f, if (i == 0) c.text else c.dim, Align.Center, if (i == 0) 700 else 500)
     }
 }
