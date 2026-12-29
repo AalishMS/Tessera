@@ -41,7 +41,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Tessera">
+        android:theme="@style/Theme.Tessera.Editor">
 
         <activity
             android:name=".ui.MainActivity"
@@ -109,10 +109,6 @@
         <receiver android:name=".core.provider.NoteProvider" android:exported="true" android:label="@string/face_note">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_note" />
-        </receiver>
-        <receiver android:name=".core.provider.ProbeProvider" android:exported="true" android:label="@string/face_probe">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_probe" />
         </receiver>
         <!-- /generated:providers -->
     </application>

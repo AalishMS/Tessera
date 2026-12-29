@@ -85,6 +85,10 @@ class Scene(
     /** The whole widget inset by [pad]. */
     val area: RectF get() = RectF(pad, pad, w - pad, h - pad)
 
+    /** Set once a face draws a second hand, so the editor knows to keep its preview moving. */
+    var hasSeconds = false
+        private set
+
     /** Spoken description for accessibility. */
     var description: String = ""
 
@@ -358,6 +362,7 @@ class Scene(
      */
     fun analog(x: Float, y: Float, r: Float, zone: ZoneId? = null, second: (Scene.() -> Unit)? = null, minute: Scene.() -> Unit, hour: Scene.() -> Unit) {
         val k = sink
+        if (second != null) hasSeconds = true
         if (k == null || d.sample) {
             val t = if (zone != null) d.now.withZoneSameInstant(zone) else d.now
             fun hand(deg: Float, block: Scene.() -> Unit) {

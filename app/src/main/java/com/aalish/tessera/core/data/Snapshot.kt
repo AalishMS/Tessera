@@ -120,4 +120,12 @@ class Snapshot(
     val sample: Boolean = false,
 ) {
     val today: LocalDate get() = now.toLocalDate()
+
+    fun at(t: ZonedDateTime) = Snapshot(t, use24h, weekStart, battery, weather, calendar, steps, media, device, screenTime, tasks, apps, sample)
+
+    /** Adds the apps a dock config names. */
+    fun withApps(ctx: android.content.Context, cfg: com.aalish.tessera.core.model.WidgetConfig): Snapshot {
+        val m = cfg.opt("apps").split(',').filter { it.isNotBlank() }.mapNotNull { p -> runCatching { Sources.app(ctx, p) }.getOrNull()?.let { p to it } }.toMap()
+        return Snapshot(now, use24h, weekStart, battery, weather, calendar, steps, media, device, screenTime, tasks, apps + m, sample)
+    }
 }

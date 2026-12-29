@@ -5,10 +5,8 @@ import kotlin.reflect.KClass
 
 class TasksProvider : FaceProvider("tasks")
 class NoteProvider : FaceProvider("note")
-class ProbeProvider : FaceProvider("probe")
 
 val PROVIDERS: Map<String, KClass<out FaceProvider>> = mapOf(
     "tasks" to TasksProvider::class,
     "note" to NoteProvider::class,
-    "probe" to ProbeProvider::class,
 )

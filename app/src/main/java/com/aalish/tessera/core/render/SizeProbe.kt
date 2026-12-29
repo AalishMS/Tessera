@@ -39,6 +39,10 @@ object SizeProbe {
         return null
     }
 
+    /** Measured size if there is one, else the best estimate. Never starts a probe. */
+    fun known(ctx: Context, claim: SizeF): SizeF =
+        Store.get(ctx).raw.getString(key(claim), null)?.split('x')?.let { SizeF(it[0].toFloat(), it[1].toFloat()) } ?: guess(ctx, claim)
+
     /** Best estimate before measuring: the height error is nearly constant per launcher. */
     fun guess(ctx: Context, claim: SizeF): SizeF {
         val p = Store.get(ctx).raw
@@ -98,7 +102,7 @@ object SizeProbe {
                 Log.d(TAG, "probe ${key(claim)}: $h..${h + step}")
                 val e = store.raw.edit().remove("tries:${key(claim)}")
                 if (step > 1.2f) e.putFloat("lo:${key(claim)}", h - 0.4f).putFloat("hi:${key(claim)}", h + step + 0.4f)
-                else e.putString(key(claim), "${claim.width}x${if (abs(h - claim.height) < 2f) claim.height else h}").remove("lo:${key(claim)}").remove("hi:${key(claim)}")
+                else e.putString(key(claim), "${claim.width}x${if (abs(h - claim.height) < 2f) claim.height else h - 0.4f}").remove("lo:${key(claim)}").remove("hi:${key(claim)}")
                 e.apply()
             }
             Updater.update(ctx, listOf(s[0].toInt()))

@@ -5,6 +5,4 @@
     <string name="about_tasks">A scrolling to-do list you can tick off without opening anything.</string>
     <string name="face_note">Note</string>
     <string name="about_note">Words that scale to fill the space you give them.</string>
-    <string name="face_probe">Probe</string>
-    <string name="about_probe">Probe</string>
 </resources>
