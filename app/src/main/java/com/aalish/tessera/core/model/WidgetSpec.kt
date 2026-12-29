@@ -28,6 +28,8 @@ sealed class OptionSpec(val key: String, val label: String) {
     class Photos(key: String, label: String, val max: Int) : OptionSpec(key, label)
     /** Stored as comma-separated package names. */
     class Apps(key: String, label: String, val max: Int) : OptionSpec(key, label)
+    /** Several of [choices] (id, label, icon), in the order they were picked. Stored as comma-separated ids. */
+    class Pick(key: String, label: String, val choices: List<Triple<String, String, String>>, val max: Int, val default: String) : OptionSpec(key, label)
     /** Stored as "#RRGGBB". */
     class Tint(key: String, label: String) : OptionSpec(key, label)
 }

@@ -250,6 +250,38 @@ class Scene(
         return l.height / k
     }
 
+    /**
+     * A sentence whose facts stand out from the words between them. [parts] pairs text with "is a fact".
+     * Fits itself between [minSize] and [maxSize] and returns the height used.
+     */
+    fun sentence(parts: List<Pair<String, Boolean>>, r: RectF, minSize: Float, maxSize: Float, voice: Voice = Voice.Display, lineHeight: Float = 1.12f, bottom: Boolean = false, fact: Int = c.text, rest: Int = c.dim, weight: Int = 600): Float {
+        val k = 8f
+        val str = android.text.SpannableStringBuilder()
+        for ((t, on) in parts) { val from = str.length; str.append(t); str.setSpan(android.text.style.ForegroundColorSpan(if (on) fact else rest), from, str.length, 0) }
+        fun lay(sz: Float): StaticLayout {
+            val p = TextPaint(setText(sz * k, fact, weight, voice, null, null))
+            if (shadowOn) p.setShadowLayer(sz * 0.12f * k, 0f, 0.6f * k, 0x66000000)
+            return StaticLayout.Builder.obtain(str, 0, str.length, p, (r.width() * k).toInt().coerceAtLeast(1)).setIncludePad(false).setLineSpacing(0f, lineHeight)
+                .setMaxLines((r.height() / (sz * lineHeight)).toInt().coerceAtLeast(1)).setEllipsize(TextUtils.TruncateAt.END).setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).build()
+        }
+        val sz = fitParagraph(str.toString(), r.width(), r.height(), minSize, maxSize, weight, voice, lineHeight)
+        val l = lay(sz)
+        val hh = l.height / k
+        val n = canvas.save()
+        canvas.translate(r.left, if (bottom) r.bottom - hh else r.top); canvas.scale(1 / k, 1 / k)
+        l.draw(canvas)
+        canvas.restoreToCount(n)
+        return hh
+    }
+
+    /** Text running clockwise around a circle, starting at [start] degrees from 12 o'clock and centred there. */
+    fun textAround(t: String, x: Float, y: Float, r: Float, start: Float, size: Float, color: Int = c.text, weight: Int = 600, voice: Voice = Voice.Display, tracking: Float = 0.04f) {
+        val p = setText(size, color, weight, voice, null, tracking)
+        val len = p.measureText(t)
+        val arc = Path().apply { addArc(RectF(x - r, y - r, x + r, y + r), start - 90 - Math.toDegrees((len / 2 / r).toDouble()).toFloat(), 359.9f) }
+        canvas.drawTextOnPath(t, arc, 0f, 0f, p)
+    }
+
     /** Largest size in [minSize]..[maxSize] at which the wrapped text fits the box. */
     fun fitParagraph(t: String, width: Float, height: Float, minSize: Float, maxSize: Float, weight: Int = 400, voice: Voice = Voice.Label, lineHeight: Float = 1.18f, font: String? = null): Float {
         var lo = minSize
@@ -312,6 +344,9 @@ class Scene(
     /** How soon time text drawn by this scene goes stale. The updater reads it to plan the next redraw. */
     var pace: Refresh = Refresh.Daily
         private set
+
+    /** Says that something drawn here goes stale after [r]. Use when a face shows the time without [clock]. */
+    fun staleAfter(r: Refresh) { if (r > pace) pace = r }
 
     /**
      * Current time or date text. Patterns follow SimpleDateFormat ("HH:mm", "h:mm", "EEEE", "d MMMM").

@@ -29,7 +29,7 @@ object Taps {
         else -> null
     }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    private fun isBackground(a: Action) = a is Action.Media || a is Action.SetState || a is Action.Bump || a is Action.Flip || a is Action.TaskToggle ||
+    private fun isBackground(a: Action) = a is Action.Media || a is Action.SetState || a is Action.Bump || a is Action.Flip || a is Action.Roll || a is Action.TaskToggle ||
         a is Action.Toggle || a is Action.Refresh || a is Action.Timer
 
     private fun uri(id: Int, a: Action): Uri = Uri.Builder().scheme("tessera").authority("act").appendPath("$id").appendQueryParameter("a", a.encode()).build()

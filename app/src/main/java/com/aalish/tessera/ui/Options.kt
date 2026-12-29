@@ -97,6 +97,15 @@ fun OptionsTab(cfg: WidgetConfig, spec: WidgetSpec, onChange: (WidgetConfig) -> 
             is OptionSpec.Zones -> ZoneRow(o, cfg.opt(o.key, o.default)) { onChange(cfg.with(o.key, it)) }
             is OptionSpec.Photos -> PhotoRow(o, cfg.opt(o.key)) { onChange(cfg.with(o.key, it)) }
             is OptionSpec.Apps -> AppsRow(o, cfg.opt(o.key)) { onChange(cfg.with(o.key, it)) }
+            is OptionSpec.Pick -> {
+                val on = cfg.opt(o.key, o.default).split(',').filter { it.isNotBlank() }
+                Heading(o.label, Modifier, "${on.size} of ${o.max}")
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    o.choices.forEach { (id, label, icon) ->
+                        Chip(label, id in on, icon) { onChange(cfg.with(o.key, (if (id in on) on - id else (on + id).takeLast(o.max)).joinToString(","))) }
+                    }
+                }
+            }
             is OptionSpec.Tint -> { Heading(o.label); TintRow(cfg.opt(o.key).removePrefix("#").toLongOrNull(16)?.toInt()?.let { it or 0xFF000000.toInt() }) { v -> onChange(cfg.with(o.key, v?.let { "#%06X".format(it and 0xFFFFFF) } ?: "")) } }
         }
     }

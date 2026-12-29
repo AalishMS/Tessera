@@ -26,6 +26,8 @@ sealed class Action {
     @Serializable data class Bump(val key: String, val by: Int, val min: Int = 0, val max: Int = Int.MAX_VALUE) : Action()
     /** Flips a "1"/"0" state value. */
     @Serializable data class Flip(val key: String) : Action()
+    /** Stores a random number from 1 to [sides] and counts the throw in "[key]_n". */
+    @Serializable data class Roll(val key: String, val sides: Int) : Action()
     @Serializable data class TaskToggle(val id: String) : Action()
     /** Phone toggles: "torch", "ringer". */
     @Serializable data class Toggle(val what: String) : Action()
