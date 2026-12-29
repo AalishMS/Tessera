@@ -29,7 +29,7 @@ val weatherSpec = WidgetSpec(
     ),
     needs = setOf(Need.Weather), refresh = Refresh.Quarter, panel = PanelMode.Own,
 ) {
-    val wx = d.weather?.let { demoSky(it) }
+    val wx = d.weather
     if (wx == null) {
         panel()
         needs("add_location", "Choose a place", Action.Page("weather"))
@@ -54,8 +54,8 @@ internal class Ink(val text: Int, val dim: Int, val faint: Int)
 
 /** Temperature in the display voice. Centred text centres the digits and lets the degree sign hang. */
 internal fun Scene.temp(v: Double, x: Float, mid: Float, size: Float, color: Int = c.text, align: Align = Align.Start, weight: Int = 500): Float {
-    val hang = if (align == Align.Center) measure("°", size, weight, Voice.Display) / 2 else 0f
-    return textMid(deg(v), x + hang, mid, size, color, align, weight, Voice.Display)
+    val hang = if (align == Align.Center) measure("°", size, weight, show(size)) / 2 else 0f
+    return textMid(deg(v), x + hang, mid, size, color, align, weight, show(size))
 }
 
 internal fun WeatherInfo.hi() = days.firstOrNull()?.hi ?: temp
@@ -189,7 +189,7 @@ private fun Scene.bigRow(wx: WeatherInfo) {
     val t = deg(wx.temp)
     val roomy = a.width() >= 240
     val size = fit(t, a.width() * (if (roomy) 0.34f else 0.52f), min(a.height() * 0.58f, 44f), 500)
-    val tw = measure(t, size, 500, Voice.Display)
+    val tw = measure(t, size, 500, show(size))
     val isz = min(a.height() * 0.92f, 64f)
     if (roomy) {
         temp(wx.temp, a.left - size * 0.04f, cy, size)
@@ -222,11 +222,11 @@ private fun Scene.iconCard(wx: WeatherInfo) {
         val tw = a.right - x
         val cond = wx.sky.label
         val csz = fitParagraph(cond, tw, 70f, 17f, 32f, 600, Voice.Display, 1.04f)
-        val ph = paragraph(cond, 0f, 0f, tw, csz, weight = 600, voice = Voice.Display, lineHeight = 1.04f, maxLines = 2, measureOnly = true)
+        val ph = paragraph(cond, 0f, 0f, tw, csz, weight = 600, voice = show(csz), lineHeight = 1.04f, maxLines = 2, measureOnly = true)
         val tsz = fit(t, tw * 0.5f, 22f, 500)
         var y = a.centerY() - ((if (place) 22f else 0f) + ph + 14 + 22) / 2
         if (place) { placeRow(wx, x, y + 11, tw, refresh = true); y += 22 }
-        paragraph(cond, x, y, tw, csz, weight = 600, voice = Voice.Display, lineHeight = 1.04f, maxLines = 2)
+        paragraph(cond, x, y, tw, csz, weight = 600, voice = show(csz), lineHeight = 1.04f, maxLines = 2)
         y += ph + 14
         val w1 = temp(wx.temp, x, y + 11, tsz)
         if (x + w1 + 14 + hiLoWidth(wx, 13f) <= a.right) hiLo(wx, x + w1 + 14, y + 22, 13f)
@@ -247,14 +247,14 @@ private fun Scene.iconRow(wx: WeatherInfo) {
     val a = box
     val t = deg(wx.temp)
     val size = fit(t, a.width() * 0.4f, min(a.height() * 0.44f, 30f), 500)
-    val tw = measure(t, size, 500, Voice.Display)
+    val tw = measure(t, size, 500, show(size))
     val isz = minOf(a.height() * 0.98f, 70f, a.width() - tw - 8)
     skyIcon(wx.sky, wx.day, a.left + isz / 2, cy, isz)
     if (a.width() >= 240) {
         val x = a.left + isz + 14
         val mw = a.right - tw - 12 - x
         val two = cfg.flag("place", true) && a.height() >= 50
-        text(wx.sky.label, x, if (two) cy - 2 else cy + 6, 17f, weight = 600, voice = Voice.Display, maxW = mw)
+        text(wx.sky.label, x, if (two) cy - 2 else cy + 6, 17f, weight = 600, voice = show(17f), maxW = mw)
         if (two) text(wx.place, x, cy + 16, 12.5f, c.dim, maxW = mw)
         temp(wx.temp, a.right, cy, size, align = Align.End)
     } else temp(wx.temp, a.right, cy, size, align = Align.End)
@@ -269,7 +269,7 @@ private fun Scene.hoursCard(wx: WeatherInfo) {
     val week = a.height() >= 300
     val headH = min(46f, a.height() * 0.26f)
     val size = fit(t, a.width() * 0.42f, headH * 0.74f, 500)
-    val tw = measure(t, size, 500, Voice.Display)
+    val tw = measure(t, size, 500, show(size))
     val mid = a.top + headH / 2
     temp(wx.temp, a.left - size * 0.04f, mid, size)
     if (a.width() >= 220) {
@@ -333,21 +333,21 @@ private fun Scene.lineCard(wx: WeatherInfo) {
     val boxH = a.height() - isz - 12
     var lo = 14f
     var hi = min(40f, a.width() * 0.2f)
-    fun tall(sz: Float) = paragraph(first, 0f, 0f, a.width(), sz, weight = 600, voice = Voice.Display, lineHeight = 1.08f, measureOnly = true) + sz * 0.16f +
-        paragraph(second, 0f, 0f, a.width(), sz, weight = 500, voice = Voice.Display, lineHeight = 1.08f, measureOnly = true)
+    fun tall(sz: Float) = paragraph(first, 0f, 0f, a.width(), sz, weight = 600, voice = show(sz), lineHeight = 1.08f, measureOnly = true) + sz * 0.16f +
+        paragraph(second, 0f, 0f, a.width(), sz, weight = 500, voice = show(sz), lineHeight = 1.08f, measureOnly = true)
     repeat(8) { val m = (lo + hi) / 2; if (tall(m) <= boxH) lo = m else hi = m }
     val sz = lo
     val total = tall(sz)
     if (total > boxH + 2) {
         // Not even the smallest size fits two thoughts: keep the headline.
         val one = fitParagraph(first, a.width(), boxH, 13f, 30f, 600, Voice.Display, 1.08f)
-        val ph = paragraph(first, 0f, 0f, a.width(), one, weight = 600, voice = Voice.Display, lineHeight = 1.08f, measureOnly = true)
-        paragraph(first, a.left, a.bottom - ph, a.width(), one, weight = 600, voice = Voice.Display, lineHeight = 1.08f, maxLines = (boxH / (one * 1.08f)).toInt().coerceAtLeast(1))
+        val ph = paragraph(first, 0f, 0f, a.width(), one, weight = 600, voice = show(one), lineHeight = 1.08f, measureOnly = true)
+        paragraph(first, a.left, a.bottom - ph, a.width(), one, weight = 600, voice = show(one), lineHeight = 1.08f, maxLines = (boxH / (one * 1.08f)).toInt().coerceAtLeast(1))
         return
     }
     val y = a.bottom - total + sz * 0.1f
-    val h1 = paragraph(first, a.left, y, a.width(), sz, weight = 600, voice = Voice.Display, lineHeight = 1.08f)
-    paragraph(second, a.left, y + h1 + sz * 0.16f, a.width(), sz, c.dim, weight = 500, voice = Voice.Display, lineHeight = 1.08f)
+    val h1 = paragraph(first, a.left, y, a.width(), sz, weight = 600, voice = show(sz), lineHeight = 1.08f)
+    paragraph(second, a.left, y + h1 + sz * 0.16f, a.width(), sz, c.dim, weight = 500, voice = show(sz), lineHeight = 1.08f)
 }
 
 private fun Scene.lineRow(wx: WeatherInfo) {
@@ -366,12 +366,4 @@ private fun Scene.lineRow(wx: WeatherInfo) {
     val mw = a.right - x - if (showHiLo) hw + 12 else 0f
     if (mw > 60) textMid(wx.sky.label, x, y, 16f, c.dim, weight = 600, maxW = mw)
     if (showHiLo) hiLo(wx, a.right, y + digitH(13f, 600, Voice.Label) / 2, 13f, Align.End)
-}
-
-// TEMP: lets the render harness try other skies. Remove before shipping.
-internal fun Scene.demoSky(w: WeatherInfo): WeatherInfo {
-    val k = cfg.opt("sky").ifEmpty { return w }
-    val sky = Sky.valueOf(k)
-    return WeatherInfo(w.place, w.unit, w.temp, w.feels, w.humidity, w.wind, w.windUnit, w.windDir, w.pressure, sky, cfg.opt("night") != "1", w.uv, w.aqi, w.pm25, w.rainNow, w.hours,
-        w.days.map { com.aalish.tessera.core.data.DayPoint(it.date, it.hi, it.lo, it.sky, it.rainChance, it.sunrise + cfg.num("shift", 0) * 3_600_000L, it.sunset + cfg.num("shift", 0) * 3_600_000L, it.uv) }, w.lat, w.lon, w.updated, w.zone)
 }

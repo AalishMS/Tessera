@@ -85,10 +85,10 @@ private fun Scene.bigTime(t: ZonedDateTime, x: Float, base: Float, size: Float, 
     val main = if (d.use24h) format("HH:mm", t) else format("h:mm", t)
     val suffix = if (d.use24h) "" else format("a", t).lowercase()
     val ss = (size * 0.42f).coerceAtLeast(11f)
-    val mw = measure(main, size, weight, Voice.Display)
+    val mw = measure(main, size, weight, show(size))
     val sw = if (suffix.isEmpty()) 0f else measure(suffix, ss, 600) + size * 0.08f
     val l = if (end) x - mw - sw else x
-    text(main, l, base, size, color, weight = weight, voice = Voice.Display)
+    text(main, l, base, size, color, weight = weight, voice = show(size))
     if (suffix.isNotEmpty()) text(suffix, l + mw + size * 0.08f, base, ss, color.alpha(0.8f), weight = 600)
     return mw + sw
 }
@@ -96,7 +96,7 @@ private fun Scene.bigTime(t: ZonedDateTime, x: Float, base: Float, size: Float, 
 private fun Scene.fitBigTime(maxW: Float, maxH: Float, weight: Int = 600): Float {
     var size = fit(if (d.use24h) "20:08" else "10:08", maxW, maxH, weight)
     if (!d.use24h) repeat(3) {
-        val total = measure("10:08", size, weight, Voice.Display) + measure("pm", (size * 0.42f).coerceAtLeast(11f), 600) + size * 0.08f
+        val total = measure("10:08", size, weight, show(size)) + measure("pm", (size * 0.42f).coerceAtLeast(11f), 600) + size * 0.08f
         if (total > maxW) size *= maxW / total
     }
     return size
@@ -146,14 +146,20 @@ private fun Scene.sunArcCard(sun: SunNow, a: RectF) {
     val roomy = a.width() >= 220
     val size = fit(count, a.width() * (if (roomy) 0.5f else 1f), min(22f, a.height() * 0.15f), 600)
     text(head, a.left, a.top + 11, 13.5f, c.dim, weight = 500)
-    text(count, a.left - size * 0.03f, a.top + 20 + digitH(size, 600), size, weight = 600, voice = Voice.Display)
+    text(count, a.left - size * 0.03f, a.top + 20 + digitH(size, 600), size, weight = 600, voice = show(size))
     if (roomy) {
         text("Daylight", a.right, a.top + 11, 13.5f, c.dim, Align.End)
         text(span(sun.dayMins), a.right, a.top + 20 + digitH(size, 600), min(size, 18f), c.text, Align.End, 600, Voice.Display)
     }
     val headH = 24 + digitH(size, 600)
-    val arcTop = a.top + headH + 6
+    var arcTop = a.top + headH + 6
     val hy = a.bottom - 22
+    if (!roomy && hy - arcTop - a.width() / 2 >= 58) {
+        // Tall and narrow: daylight takes the gap under the countdown instead of the corner it has no room for.
+        text("Daylight", a.left, arcTop + 20, 13.5f, c.dim, weight = 500)
+        text(span(sun.dayMins), a.left, arcTop + 41, 18f, weight = 600, voice = Voice.Display)
+        arcTop += 48
+    }
     val inset = if (roomy) a.width() * 0.06f else 0f
     sunPath(sun, RectF(a.left + inset, arcTop, a.right - inset, hy))
     val arrows = a.width() >= 124
@@ -183,7 +189,7 @@ private fun Scene.dayRing(sun: SunNow, x: Float, y: Float, r: Float) {
 
 private fun Scene.sunDial(sun: SunNow) {
     val a = box
-    val side = wideCard(a)
+    val side = sideCard(a)
     val footH = if (!side && a.height() >= 170) 26f else 0f
     val r = if (side) min(a.height() / 2, a.width() * 0.26f) else min(a.width() / 2, (a.height() - footH) / 2)
     val x = if (side) a.left + r else cx
@@ -205,7 +211,7 @@ private fun Scene.sunDial(sun: SunNow) {
         rows.forEachIndexed { i, (k, v) ->
             val my = top + rh * (i + 0.5f)
             text(k, tx, my - 4, 12.5f, c.dim, maxW = a.right - tx)
-            text(v, tx, my + 14, 16.5f, c.text, weight = 600, voice = Voice.Display, maxW = a.right - tx)
+            text(v, tx, my + 14, 16.5f, c.text, weight = 600, voice = show(16.5f), maxW = a.right - tx)
         }
     } else if (a.height() >= 170) {
         footTime(true, sun.rise, a.left, a.bottom, end = false, arrow = a.width() >= 124)
@@ -291,8 +297,8 @@ private fun Scene.sunRow(sun: SunNow) {
     val dh = digitH(size, 600)
     if (two) {
         text("${sun.nextName} in", a.left, cy - dh / 2 - 1, 12.5f, c.dim, maxW = tw)
-        text(count, a.left - size * 0.03f, cy + dh / 2 + 9, size, weight = 600, voice = Voice.Display)
-    } else textMid(count, a.left, cy, size, weight = 600, voice = Voice.Display)
+        text(count, a.left - size * 0.03f, cy + dh / 2 + 9, size, weight = 600, voice = show(size))
+    } else textMid(count, a.left, cy, size, weight = 600, voice = show(size))
     if (!roomy) return
     val x0 = a.left + tw + 12
     if (style == "dial") dayRing(sun, a.right - a.height() / 2, cy, a.height() / 2)
@@ -304,13 +310,13 @@ private fun Scene.sunSmall(sun: SunNow) {
     val t = if (d.use24h) format("HH:mm", sun.nextAt) else format("h:mm", sun.nextAt)
     if (s < 64) {
         icon("wb_twilight", cx, cy - s * 0.16f, s * 0.4f, c.accent, true)
-        textMid(t, cx, cy + s * 0.26f, fit(t, w - 12, s * 0.19f, 600), align = Align.Center, weight = 600, voice = Voice.Display)
+        fit(t, w - 12, s * 0.19f, 600).let { textMid(t, cx, cy + s * 0.26f, it, align = Align.Center, weight = 600, voice = show(it), maxW = w - 8) }
         return
     }
     val isz = min(a.width() * 0.5f, a.height() * 0.36f)
     icon("wb_twilight", cx, a.top + isz / 2 + 2, isz, c.accent, true)
     val size = fit(t, a.width(), min(18f, a.height() * 0.22f), 600)
-    textMid(t, cx, a.bottom - 17 - digitH(size, 600) / 2, size, align = Align.Center, weight = 600, voice = Voice.Display)
+    textMid(t, cx, a.bottom - 17 - digitH(size, 600) / 2, size, align = Align.Center, weight = 600, voice = show(size))
     text(sun.nextName, cx, a.bottom, 11.5f, c.dim, Align.Center, maxW = a.width())
 }
 
@@ -324,7 +330,7 @@ private fun Scene.sunTower(sun: SunNow) {
         val t = if (i == 0) sun.rise else sun.set
         val main = if (d.use24h) format("HH:mm", t) else format("h:mm", t)
         text(if (i == 0) "Rise" else "Set", cx, top + 10, 11.5f, c.dim, Align.Center)
-        text(main, cx, top + 18 + dh, size, col, Align.Center, 600, Voice.Display)
+        text(main, cx, top + 18 + dh, size, col, Align.Center, 600, show(size))
     }
     val y0 = a.top + dh + 34
     val y1 = a.bottom - dh - 36

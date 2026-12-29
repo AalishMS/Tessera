@@ -69,7 +69,7 @@ internal fun Scene.metric(wx: WeatherInfo, id: String): Metric = when (id) {
         val v = wx.aqi
         val band = when { v == null -> 0; v <= 50 -> 0; v <= 100 -> 1; v <= 150 -> 2; v <= 200 -> 3; v <= 300 -> 4; else -> 5 }
         val level = if (v == null) "No reading" else listOf("Good", "Moderate", "Sensitive", "Unhealthy", "Very unhealthy", "Hazardous")[band]
-        Metric(id, "Air quality", "AQI", v?.toString() ?: "–", "", ((v ?: 0) / 300f).coerceIn(0f, 1f), level, if (v == null) c.dim else listOf(c.good, c.warn, c.warn, c.bad, c.bad, c.bad)[band],
+        Metric(id, "Air quality", "AQI", v?.toString() ?: "–", "", ((v ?: 0) / 300f).coerceIn(0f, 1f), level, if (v == null) c.dim else status(listOf(c.good, c.warn, c.warn, c.bad, c.bad, c.bad)[band]),
             "eco", wx.pm25?.let { "PM2.5 at ${if (it >= 10) it.roundToInt().toString() else "%.1f".format(it)}" } ?: "", Dial.Bands, 6, if (v == null) 0 else band + 1)
     }
     "humidity" -> {
@@ -102,7 +102,7 @@ internal fun Scene.metric(wx: WeatherInfo, id: String): Metric = when (id) {
         val n = v.roundToInt()
         val peak = wx.hours.take(24).maxByOrNull { it.uv }
         Metric("uv", "UV index", "UV", "$n", "", (v / 11).toFloat().coerceIn(0f, 1f), when { n < 3 -> "Low"; n < 6 -> "Moderate"; n < 8 -> "High"; n < 11 -> "Very high"; else -> "Extreme" },
-            when { n < 3 -> c.good; n < 8 -> c.warn; else -> c.bad }, "wb_sunny", if (peak != null && peak.uv >= 3) "Peaks around ${hourText(at(peak.time, wx.zone))}" else "",
+            status(when { n < 3 -> c.good; n < 8 -> c.warn; else -> c.bad }), "wb_sunny", if (peak != null && peak.uv >= 3) "Peaks around ${hourText(at(peak.time, wx.zone))}" else "",
             Dial.Steps, 11, n.coerceIn(0, 11))
     }
 }
@@ -162,8 +162,8 @@ private fun Scene.airDialText(m: Metric, x: Float, y: Float, r: Float, level: Bo
     val size = fit(m.value, r * 1.12f, r * (if (unit) 0.42f else 0.5f), 600)
     val dh = digitH(size, 600)
     val mid = y - if (unit) 5f else 0f
-    val hang = if (m.value.endsWith("°")) measure("°", size, 600, Voice.Display) / 2 else 0f
-    textMid(m.value, x + hang, mid, size, c.text, Align.Center, 600, Voice.Display)
+    val hang = if (m.value.endsWith("°")) measure("°", size, 600, show(size)) / 2 else 0f
+    textMid(m.value, x + hang, mid, size, c.text, Align.Center, 600, show(size))
     if (unit) text(m.unit, x, mid + dh / 2 + 15, 12f, c.dim, Align.Center, 600)
     if (level && r >= 34 && m.kind != Dial.Compass) {
         val t = m.level
@@ -175,7 +175,7 @@ private fun Scene.airDialText(m: Metric, x: Float, y: Float, r: Float, level: Bo
 
 private fun Scene.airGauge(m: Metric) {
     val a = box
-    if (wideCard(a)) {
+    if (sideCard(a)) {
         val r = min(a.height() / 2, a.width() * 0.25f)
         airDial(m, a.left + r, cy + r * 0.04f, r)
         airDialText(m, a.left + r, cy + r * 0.04f, r, level = false)
@@ -184,9 +184,9 @@ private fun Scene.airGauge(m: Metric) {
         val hint = m.hint.isNotEmpty()
         val top = cy - (if (hint) 62f else 42f) / 2
         text(m.label, x, top + 12, 13.5f, c.dim, weight = 500, maxW = tw)
-        val ls = shrink(m.level, tw, 24f, 600, Voice.Display, 15f)
-        text(m.level, x, top + 40, ls, if (m.tone == c.accent) c.text else m.tone, weight = 600, voice = Voice.Display, maxW = tw)
-        if (hint) text(m.hint, x, top + 61, shrink(m.hint, tw, 13f), c.dim, maxW = tw)
+        val (ls, face) = shrinkShow(m.level, tw, 24f, 600, 15f)
+        text(m.level, x, top + 40, ls, if (m.tone == c.accent) c.text else m.tone, weight = 600, voice = face, maxW = tw)
+        if (hint) paragraph(m.hint, x, top + 49, tw, 13f, c.dim, maxLines = 2)
         return
     }
     val head = a.height() >= 120
@@ -260,7 +260,7 @@ private fun Scene.airBento(wx: WeatherInfo, chosen: Metric) {
             val m = if (id == chosen.id) chosen else metric(wx, id)
             val y = top + rh * (i + 0.5f)
             icon(m.icon, a.left + 8, y, 17f, c.accent, true)
-            val vw = text(m.value, a.left + 25, y + digitH(16f, 600) / 2, 16f, weight = 600, voice = Voice.Display)
+            val vw = text(m.value, a.left + 25, y + digitH(16f, 600, show(16f)) / 2, 16f, weight = 600, voice = show(16f))
             val tag = when (m.id) { "uv" -> "UV"; "aqi" -> "AQI"; "feels" -> "feels"; else -> m.unit }
             text(tag, a.left + 25 + vw + 5, y + digitH(16f, 600) / 2, 12f, c.dim, maxW = a.right - a.left - 30 - vw)
         }
@@ -272,22 +272,27 @@ private fun Scene.airBento(wx: WeatherInfo, chosen: Metric) {
     val tw = (a.width() - gap * (cols - 1)) / cols
     val th = (a.height() - gap * (rows - 1)) / rows
     val rad = innerRadius()
-    ids.take(cols * rows).forEachIndexed { i, id ->
-        val m = if (id == chosen.id) chosen else metric(wx, id)
+    val shown = ids.take(cols * rows).map { if (it == chosen.id) chosen else metric(wx, it) }
+    val p = min(11f, th * 0.16f)
+    val label = th >= 50
+    // Narrow tiles keep only one-letter units; the icon already says what the number is.
+    fun unitOf(m: Metric) = if (m.unit.length <= (if (tw >= 84) 4 else 1)) m.unit else ""
+    fun own(m: Metric) = fitValueUnit(m.value, unitOf(m), tw - p * 2, min(if (label) th - p * 2 - 22 else th - p * 2, 19f).coerceAtLeast(10f), 600, 0.5f)
+    // One number size for the whole grid, unless a single long value would drag it under 13.
+    val common = shown.minOf { own(it) }.coerceAtLeast(13f)
+    shown.forEachIndexed { i, m ->
         val l = a.left + (i % cols) * (tw + gap)
         val t = a.top + (i / cols) * (th + gap)
         val r = RectF(l, t, l + tw, t + th)
         tile(r, c.tile, rad)
-        val p = min(11f, th * 0.16f)
-        val label = th >= 50
         if (label) {
             val ix = if (tw >= 84) r.right - p - 7 else r.left + p + 7
-            if (tw >= 84) text(m.short, r.left + p, r.top + p + 10, 12f, c.dim, weight = 500, maxW = tw - p * 2 - 20)
+            if (tw >= 84) text(m.short, r.left + p, r.top + p + 10, shrink(m.short, tw - p * 2 - 20, 12f, 500, floor = 11f), c.dim, weight = 500, maxW = tw - p * 2 - 20)
             if (m.kind == Dial.Compass) rotated(m.bearing + 180f, ix, r.top + p + 6) { icon("navigation", ix, r.top + p + 6, 15f, c.accent, true) }
             else icon(m.icon, ix, r.top + p + 6, if (tw >= 84) 15f else 16f, if (m.tone != c.accent) m.tone else if (tw >= 84) c.faint else c.accent, true)
         }
-        val unit = if (m.unit.length <= 4) m.unit else ""
-        val size = fitValueUnit(m.value, unit, tw - p * 2, min(if (label) th - p * 2 - 22 else th - p * 2, 19f).coerceAtLeast(10f), 600, 0.5f)
+        val unit = unitOf(m)
+        val size = min(own(m), common)
         valueUnit(m.value, unit, r.left + p, if (label) r.bottom - p - 1 else r.centerY() + digitH(size, 600) / 2, size, unitScale = 0.5f)
     }
 }
@@ -301,7 +306,7 @@ private fun Scene.airRow(m: Metric) {
     if (style != "number" && a.width() >= 150 && two) {
         airDial(m, a.left + r, cy, r)
         val size = fit(m.value, r * 1.05f, r * 0.46f, 600)
-        textMid(m.value, a.left + r + if (m.value.endsWith("°")) measure("°", size, 600, Voice.Display) / 2 else 0f, cy + if (m.kind == Dial.Compass) 3f else 0f, size, c.text, Align.Center, 600, Voice.Display)
+        textMid(m.value, a.left + r + if (m.value.endsWith("°")) measure("°", size, 600, show(size)) / 2 else 0f, cy + if (m.kind == Dial.Compass) 3f else 0f, size, c.text, Align.Center, 600, show(size))
         val x = a.left + r * 2 + 14
         text(m.label, x, cy - 3, 13f, c.dim, maxW = a.right - x)
         val lv = m.level
@@ -325,7 +330,7 @@ private fun Scene.airSmall(m: Metric) {
         icon(m.icon, cx, a.top + 12, 22f, c.accent, true)
         text(m.short, cx, a.top + 40, 12f, c.dim, Align.Center, maxW = a.width())
         val size = fit(m.value, a.width(), 26f, 600)
-        textMid(m.value, cx + if (m.value.endsWith("°")) measure("°", size, 600, Voice.Display) / 2 else 0f, cy + 6, size, align = Align.Center, weight = 600, voice = Voice.Display)
+        textMid(m.value, cx + if (m.value.endsWith("°")) measure("°", size, 600, show(size)) / 2 else 0f, cy + 6, size, align = Align.Center, weight = 600, voice = show(size))
         if (m.unit.isNotEmpty()) text(m.unit, cx, cy + 6 + digitH(size, 600) / 2 + 16, 12f, c.dim, Align.Center, 600)
         val lv = m.level.substringBefore(',')
         paragraph(lv, a.left, a.bottom - 30, a.width(), 12.5f, if (m.tone == c.accent) c.dim else m.tone, Align.Center, 600, maxLines = 2)
@@ -333,13 +338,13 @@ private fun Scene.airSmall(m: Metric) {
     }
     val tiny = s < 64
     val size = fit(m.value, w - (if (tiny) 14f else pad * 2), if (tiny) s * 0.24f else min(22f, a.height() * 0.28f), 600)
-    val hang = if (m.value.endsWith("°")) measure("°", size, 600, Voice.Display) / 2 else 0f
+    val hang = if (m.value.endsWith("°")) measure("°", size, 600, show(size)) / 2 else 0f
     if (tiny) {
         icon(m.icon, cx, cy - s * 0.19f, s * 0.34f, c.accent, true)
-        textMid(m.value, cx + hang, cy + s * 0.22f, size, align = Align.Center, weight = 600, voice = Voice.Display)
+        textMid(m.value, cx + hang, cy + s * 0.22f, size, align = Align.Center, weight = 600, voice = show(size))
         return
     }
     icon(m.icon, cx, a.top + 12, 22f, c.accent, true)
-    textMid(m.value, cx + hang, cy + 4, size, align = Align.Center, weight = 600, voice = Voice.Display)
+    textMid(m.value, cx + hang, cy + 4, size, align = Align.Center, weight = 600, voice = show(size))
     text(m.short, cx, a.bottom, 11.5f, c.dim, Align.Center, maxW = a.width())
 }

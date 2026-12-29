@@ -39,7 +39,9 @@ val batterySpec = WidgetSpec(
     val b = d.battery
     if (b == null) { needs("battery_full", "Battery level unavailable", Action.Screen(BATTERY_SCREEN)); return@WidgetSpec }
     val low = !b.charging && b.level <= 20
-    val k = Bat(b, if (low) c.bad else c.accent, if (low) (if (c.bad.tone() > 58) 0xFF16110F.toInt() else 0xFFFFFFFF.toInt()) else c.onAccent, batteryStatus(b))
+    val bad = status(c.bad)
+    val alarm = low && bad != c.accent
+    val k = Bat(b, if (alarm) bad else c.accent, if (alarm) (if (bad.tone() > 58) 0xFF16110F.toInt() else 0xFFFFFFFF.toInt()) else c.onAccent, batteryStatus(b))
     description = "Battery ${b.level} percent. ${k.status}"
     tapAll(Action.Screen(BATTERY_SCREEN))
     when (style) {
@@ -90,11 +92,11 @@ private inline fun Scene.duo(liquid: Path, inside: Ink, outside: Ink, draw: (Ink
 
 private fun Scene.batRing(k: Bat) {
     val a = box
-    val side = wideCard(a) && a.height() >= 100
+    val side = sideCard(a) && a.height() >= 100
     val row = side || (a.height() < 100 && a.width() >= a.height() * 1.7f)
     val status = showStatus() && !row && a.height() >= a.width() + 26 && a.width() >= 80
     val subH = if (status) 26f else 0f
-    val r = if (row) a.height() / 2 else min(a.width(), a.height() - subH) / 2
+    val r = if (side) min(a.height() / 2, a.width() * 0.29f) else if (row) a.height() / 2 else min(a.width(), a.height() - subH) / 2
     val x = if (row) a.left + r else cx
     val y = if (row) cy else a.top + (a.height() - subH) / 2
     val sw = (r * 0.17f).coerceIn(4.5f, 16f)
@@ -105,7 +107,7 @@ private fun Scene.batRing(k: Bat) {
     val size = if (tiny) fit("${k.level}", inner * 1.5f, inner * 0.62f, 600) else fitPct(k, inner * 1.5f, inner * 0.56f)
     val dh = digitH(size, 600)
     val up = if (k.b.charging && !tiny) inner * 0.14f else 0f
-    if (tiny) textMid("${k.level}", x, y, size, align = Align.Center, weight = 600, voice = Voice.Display)
+    if (tiny) textMid("${k.level}", x, y, size, align = Align.Center, weight = 600, voice = show(size))
     else pct(k, x + size * 0.04f, y + dh / 2 + up, size, align = Align.Center)
     if (!tiny) bolt(k, x, y - dh / 2 + up - inner * 0.3f, (inner * 0.32f).coerceIn(12f, 28f))
     if (status) text(k.status, cx, a.bottom, 13f, if (k.tone == c.bad) c.bad else c.dim, Align.Center, 600, maxW = a.width())
@@ -113,7 +115,7 @@ private fun Scene.batRing(k: Bat) {
         val tx = a.left + r * 2 + min(26f, a.width() * 0.08f)
         val tw = a.right - tx
         text("Battery", tx, cy - 18, 13.5f, c.dim, maxW = tw)
-        text(k.status, tx, cy + 9, shrink(k.status, tw, 24f, 600, Voice.Display, 15f), if (k.tone == c.bad) c.bad else c.text, weight = 600, voice = Voice.Display, maxW = tw)
+        shrinkShow(k.status, tw, 24f, 600, 15f).let { (sz, face) -> text(k.status, tx, cy + 9, sz, if (k.tone == c.bad) c.bad else c.text, weight = 600, voice = face, maxW = tw) }
         text("${k.b.tempC.roundToInt()}°C, ${"%.1f".format(k.b.volts)} V", tx, cy + 30, 13f, c.dim, maxW = tw)
     } else if (row) {
         val tx = a.left + r * 2 + 14
@@ -240,7 +242,7 @@ private fun Scene.batPill(k: Bat) {
         val size = fitPct(k, bodyW * 0.6f, min(a.height() * 0.4f, 30f))
         val dh = digitH(size, 600)
         duo(fill, Ink(k.onTone, k.onTone.alpha(0.85f), k.onTone), Ink(c.text, c.dim, k.tone)) { ink ->
-            val nw = measure("${k.level}", size, 600, Voice.Display)
+            val nw = measure("${k.level}", size, 600, show(size))
             pct(k, a.left + bodyW / 2 + size * 0.03f, cy + dh / 2, size, ink.text, ink.dim, Align.Center)
             if (k.b.charging && bodyW > nw + 90) icon("bolt", a.left + bodyW / 2 - nw / 2 - size * 0.5f - 8, cy, min(22f, a.height() * 0.4f), ink.faint, true)
         }
@@ -317,7 +319,7 @@ private fun Scene.batDots(k: Bat) {
     val a = box
     val showNum = s >= 76
     val size = if (showNum) fitPct(k, field.width() * 0.56f, min(pitch * 2.1f, field.height() * 0.3f)) else 0f
-    val nw = if (showNum) measure("${k.level}", size, 600, Voice.Display) + measure("%", (size * 0.36f).coerceAtLeast(11f), 600) + size * 0.07f else 0f
+    val nw = if (showNum) measure("${k.level}", size, 600, show(size)) + measure("%", (size * 0.36f).coerceAtLeast(11f), 600) + size * 0.07f else 0f
     val nx = maxOf(a.left, field.left + pitch * 0.5f)
     val nBase = minOf(a.bottom, field.bottom - pitch * 0.45f)
     val keepOut = RectF(0f, nBase - digitH(size, 600) - pitch * 0.6f, nx + nw + pitch * 0.55f, h)

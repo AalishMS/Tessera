@@ -206,9 +206,9 @@ private fun Scene.moonHero(m: MoonNow, south: Boolean) {
         val x = a.left + r * 2 + min(24f, a.width() * 0.07f)
         val tw = a.right - x
         val size = fitParagraph(m.name, tw, a.height() * 0.5f, 16f, 34f, 600, Voice.Display, 1.02f)
-        val ph = paragraph(m.name, x, 0f, tw, size, weight = 600, voice = Voice.Display, lineHeight = 1.02f, maxLines = 2, measureOnly = true)
+        val ph = paragraph(m.name, x, 0f, tw, size, weight = 600, voice = show(size), lineHeight = 1.02f, maxLines = 2, measureOnly = true)
         val top = cy - (ph + 8 + 34) / 2
-        paragraph(m.name, x, top, tw, size, weight = 600, voice = Voice.Display, lineHeight = 1.02f, maxLines = 2)
+        paragraph(m.name, x, top, tw, size, weight = 600, voice = show(size), lineHeight = 1.02f, maxLines = 2)
         text("${m.percent}% lit", x, top + ph + 8 + 13, 14f, c.dim, maxW = tw)
         text(m.untilFull, x, top + ph + 8 + 31, 14f, c.dim, maxW = tw)
         return
@@ -246,11 +246,15 @@ private fun Scene.moonRow(m: MoonNow, south: Boolean, lit: Boolean) {
     val x = a.left + r * 2 + 12
     val tw = a.right - x
     if (a.height() < 56) { textMid(if (lit) "${m.percent}% lit" else m.name, x, cy, 14.5f, weight = 600, maxW = tw); return }
+    val fits = measure(m.name, 12.5f, 600) <= tw
     if (lit) {
         text("${m.percent}%", x, cy + 1, 22f, weight = 600, voice = Voice.Display, maxW = tw)
-        text(m.name, x, cy + 18, 12.5f, c.dim, maxW = tw)
+        text(if (fits) m.name else "lit", x, cy + 18, 12.5f, c.dim, maxW = tw)
+    } else if (measure(m.name, 13f, 600) > tw) {
+        val hh = paragraph(m.name, x, 0f, tw, 14f, weight = 600, maxLines = 2, lineHeight = 1.1f, measureOnly = true)
+        paragraph(m.name, x, cy - hh / 2, tw, 14f, weight = 600, maxLines = 2, lineHeight = 1.1f)
     } else {
-        text(m.name, x, cy - 2, 15.5f, weight = 600, maxW = tw)
+        text(m.name, x, cy - 2, shrink(m.name, tw, 15.5f, 600, floor = 13f), weight = 600, maxW = tw)
         val right = if (tw > 190) m.untilFull else ""
         text("${m.percent}% lit", x, cy + 16, 12.5f, c.dim, maxW = tw)
         if (right.isNotEmpty()) text(right, a.right, cy + 16, 12.5f, c.dim, Align.End)
@@ -265,8 +269,8 @@ private fun Scene.moonWeek(m: MoonNow, south: Boolean) {
     val head = a.height() >= 130
     var top = a.top
     if (head) {
-        val size = min(shrink(m.name, a.width(), 19f, 600, Voice.Display, 13f), 19f)
-        text(m.name, a.left, a.top + 15, size, weight = 600, voice = Voice.Display, maxW = a.width())
+        val (size, face) = shrinkShow(m.name, a.width(), 19f, 600, 13f)
+        text(m.name, a.left, a.top + 15, size, weight = 600, voice = face, maxW = a.width())
         val sub = "${m.percent}% lit, ${m.untilFull.replaceFirstChar { it.lowercase() }}"
         text(if (measure(sub, 12.5f) <= a.width()) sub else m.untilFull, a.left, a.top + 34, 12.5f, c.dim, maxW = a.width())
         top = a.top + 44

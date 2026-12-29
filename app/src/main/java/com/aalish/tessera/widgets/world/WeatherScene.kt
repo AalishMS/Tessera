@@ -205,13 +205,13 @@ internal fun Scene.sceneFace(wx: WeatherInfo) {
             else temp(wx.temp, cx, h * 0.72f, fit(t, w - 18, min(s * 0.24f, 22f), 600), ink.text, Align.Center, 600)
         }
         h < 112 -> {
-            val size = fit(t, a.width() * 0.4f, min(a.height() * 0.58f, 44f), 500)
             val roomy = a.width() >= 240
-            paintSky(wx, RectF(if (roomy) w * 0.6f else a.left + measure(t, size, 500, Voice.Display) + 8, 0f, w, h))
+            val size = fit(t, a.width() * (if (roomy) 0.3f else 0.4f), min(a.height() * 0.58f, 44f), 500)
+            paintSky(wx, RectF(if (roomy) w * 0.6f else a.left + measure(t, size, 500, show(size)) + 8, 0f, w, h))
             val tw = temp(wx.temp, a.left + 2 - size * 0.04f, cy, size, ink.text)
             if (roomy) {
                 val x = a.left + tw + 16
-                text(wx.sky.label, x, cy - 3, 15.5f, ink.text, weight = 600, maxW = w * 0.58f - x)
+                text(wx.sky.label, x, cy - 3, shrink(wx.sky.label, w * 0.58f - x, 15.5f, 600, floor = 12.5f), ink.text, weight = 600, maxW = w * 0.58f - x)
                 if (place) text(wx.place, x, cy + 15, 12.5f, ink.dim, maxW = w * 0.58f - x) else hiLo(wx, x, cy + 15, 12.5f, color = ink.dim)
             }
         }

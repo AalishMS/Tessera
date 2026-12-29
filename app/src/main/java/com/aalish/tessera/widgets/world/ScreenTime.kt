@@ -32,7 +32,7 @@ val screenTimeSpec = WidgetSpec(
     tapAll(Action.App("com.google.android.apps.wellbeing"))
     val a = box
     when {
-        w < 110 && h < 150 || s < 64 || a.height() < 44 -> usageSmall(k)
+        w < 110 || s < 64 || a.height() < 44 -> usageSmall(k)
         a.height() < 100 -> usageRow(k)
         style == "apps" && st.top.isNotEmpty() -> usageApps(k)
         style == "week" -> usageWeek(k)
@@ -58,10 +58,10 @@ internal fun Scene.hm(mins: Int, x: Float, base: Float, size: Float, color: Int 
     val us = (size * 0.5f).coerceAtLeast(11f)
     val gap = size * 0.16f
     val pad = size * 0.04f
-    val total = parts.sumOf { (n, u) -> (measure(n, size, weight, Voice.Display) + pad + measure(u, us, 600)).toDouble() }.toFloat() + gap * (parts.size - 1)
+    val total = parts.sumOf { (n, u) -> (measure(n, size, weight, show(size)) + pad + measure(u, us, 600)).toDouble() }.toFloat() + gap * (parts.size - 1)
     var l = if (center) x - total / 2 else x
     for ((n, u) in parts) {
-        l += text(n, l, base, size, color, weight = weight, voice = Voice.Display) + pad
+        l += text(n, l, base, size, color, weight = weight, voice = show(size)) + pad
         l += text(u, l, base, us, unitColor, weight = 600) + gap
     }
     return total
@@ -70,7 +70,7 @@ internal fun Scene.hm(mins: Int, x: Float, base: Float, size: Float, color: Int 
 internal fun Scene.hmWidth(mins: Int, size: Float, weight: Int = 600): Float {
     val parts = if (mins >= 60) listOf("${mins / 60}" to "h", "${mins % 60}" to "m") else listOf("$mins" to "m")
     val us = (size * 0.5f).coerceAtLeast(11f)
-    return parts.sumOf { (n, u) -> (measure(n, size, weight, Voice.Display) + size * 0.04f + measure(u, us, 600)).toDouble() }.toFloat() + size * 0.16f * (parts.size - 1)
+    return parts.sumOf { (n, u) -> (measure(n, size, weight, show(size)) + size * 0.04f + measure(u, us, 600)).toDouble() }.toFloat() + size * 0.16f * (parts.size - 1)
 }
 
 internal fun Scene.fitHm(mins: Int, maxW: Float, maxH: Float): Float {
@@ -78,14 +78,14 @@ internal fun Scene.fitHm(mins: Int, maxW: Float, maxH: Float): Float {
     repeat(4) {
         val parts = if (mins >= 60) listOf("${mins / 60}" to "h", "${mins % 60}" to "m") else listOf("$mins" to "m")
         val us = (size * 0.5f).coerceAtLeast(11f)
-        val total = parts.sumOf { (n, u) -> (measure(n, size, 600, Voice.Display) + size * 0.04f + measure(u, us, 600)).toDouble() }.toFloat() + size * 0.16f * (parts.size - 1)
+        val total = parts.sumOf { (n, u) -> (measure(n, size, 600, show(size)) + size * 0.04f + measure(u, us, 600)).toDouble() }.toFloat() + size * 0.16f * (parts.size - 1)
         if (total > maxW) size *= maxW / total
     }
     return size
 }
 
 private fun Scene.deltaLine(k: Usage, x: Float, base: Float, maxW: Float, short: Boolean = false, end: Boolean = false) {
-    val col = if (abs(k.delta) < 3) c.dim else if (k.delta < 0) c.good else c.warn
+    val col = if (abs(k.delta) < 3) c.dim else status(if (k.delta < 0) c.good else c.warn, c.text)
     val t = if (short || measure(k.deltaText, 13f, 600) + 20 > maxW) k.deltaShort else k.deltaText
     val tw = measure(t, 13f, 600)
     val l = if (end) x - tw - 19 else x
@@ -223,7 +223,7 @@ private fun Scene.usageSmall(k: Usage) {
     if (wideOne || s < 64) { hm(k.st.today, cx, cy + dh / 2 + if (s < 64 && !wideOne) s * 0.14f else 0f, size, center = true); if (s < 64 && !wideOne) icon("hourglass_top", cx, cy - s * 0.18f, s * 0.34f, c.accent, true); return }
     icon("hourglass_top", cx, a.top + 12, 22f, c.accent, true)
     hm(k.st.today, cx, cy + 4 + dh / 2, size, center = true)
-    val col = if (abs(k.delta) < 3) c.dim else if (k.delta < 0) c.good else c.warn
+    val col = if (abs(k.delta) < 3) c.dim else status(if (k.delta < 0) c.good else c.warn, c.text)
     if (h >= 150) paragraph(k.deltaShort, a.left, a.bottom - 30, a.width(), 12.5f, col, Align.Center, 600, maxLines = 2)
     else icon(if (k.delta <= 0) "trending_down" else "trending_up", cx, a.bottom - 7, 17f, col)
 }

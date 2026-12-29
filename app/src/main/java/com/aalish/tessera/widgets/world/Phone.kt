@@ -15,6 +15,7 @@ import com.aalish.tessera.core.model.PanelShape
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.StyleSpec
 import com.aalish.tessera.core.model.WidgetSpec
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -63,10 +64,10 @@ internal fun Scene.phoneStats(dev: DeviceInfo, b: BatteryInfo?): List<Stat> {
     val sf = frac(dev.storageUsed, dev.storageTotal)
     val net = when (dev.networkKind) { "wifi" -> Triple("wifi", "Wi-Fi", "android.settings.WIFI_SETTINGS"); "cell" -> Triple("signal_cellular_alt", "Mobile data", "android.settings.DATA_USAGE_SETTINGS"); else -> Triple("public", "Offline", "android.settings.WIRELESS_SETTINGS") }
     return listOf(
-        Stat("storage", "Storage", gb(dev.storageUsed), "GB", "of ${gb(dev.storageTotal)} GB", sf, "hard_drive", Action.Screen("android.settings.INTERNAL_STORAGE_SETTINGS"), if (sf > 0.92f) c.bad else c.accent),
+        Stat("storage", "Storage", gb(dev.storageUsed), "GB", "of ${gb(dev.storageTotal)} GB", sf, "hard_drive", Action.Screen("android.settings.INTERNAL_STORAGE_SETTINGS"), if (sf > 0.92f) status(c.bad) else c.accent),
         Stat("memory", "Memory", gb(dev.ramUsed), "GB", "of ${gb(dev.ramTotal)} GB", frac(dev.ramUsed, dev.ramTotal), "memory", Action.Screen("android.settings.DEVICE_INFO_SETTINGS"), c.accent2),
         Stat("battery", "Battery", b?.level?.toString() ?: "–", if (b != null) "%" else "", b?.let { batteryStatus(it) } ?: "", b?.let { it.level / 100f }, if (b?.charging == true) "bolt" else "battery_full",
-            Action.Screen(BATTERY_SCREEN), if (b != null && !b.charging && b.level <= 20) c.bad else c.accent3),
+            Action.Screen(BATTERY_SCREEN), if (b != null && !b.charging && b.level <= 20) status(c.bad) else c.accent3),
         Stat("network", "Network", if (dev.networkKind == "none" || dev.network.isBlank()) net.second else dev.network, "", if (dev.networkKind == "none" || dev.network.isBlank()) "" else net.second, null, net.first, Action.Screen(net.third), c.accent),
         Stat("uptime", "Uptime", upFor(dev.uptimeMs), "", "since restart", null, "schedule", Action.Screen("android.settings.DEVICE_INFO_SETTINGS"), c.accent),
     )
@@ -100,8 +101,10 @@ private fun Scene.phoneSingle(st: Stat, r: RectF, hero: Boolean) {
         if (iconOn) icon(st.icon, r.centerX(), r.top + ht * 0.24f, min(20f, ht * 0.34f), st.tone, true)
         if (textual) {
             if (!iconOn) { icon(st.icon, r.centerX(), r.centerY(), min(wd, ht) * 0.6f, st.tone, true); return }
-            val size = shrink(st.value, wd, 14f, 600, Voice.Display, 11f)
-            textMid(st.value, r.centerX(), r.top + ht * 0.7f, size, align = Align.Center, weight = 600, voice = Voice.Display, maxW = wd)
+            // A network name that will not fit gives way to its kind ("Wi-Fi").
+            val v = if (st.sub.isNotEmpty() && st.id == "network" && measure(st.value, 11f, 600, show(11f)) > wd) st.sub else st.value
+            val size = shrink(v, wd, 14f, 600, show(14f), 11f)
+            textMid(v, r.centerX(), r.top + ht * 0.7f, size, align = Align.Center, weight = 600, voice = show(14f), maxW = wd)
             return
         }
         val size = fitValueUnit(st.value, unit, wd, min(ht * (if (iconOn) 0.34f else 0.42f), 24f), 600, 0.5f)
@@ -128,8 +131,8 @@ private fun Scene.phoneSingle(st: Stat, r: RectF, hero: Boolean) {
     val base = r.bottom - (if (bar) 12f else 0f) - (if (subOn) 17f else 0f)
     if (subOn) text(st.sub, r.left, r.bottom - if (bar) 12f else 0f, shrink(st.sub, wd, 12.5f), c.dim, maxW = wd)
     if (textual) {
-        val size = shrink(st.value, wd, min(20f, ht * 0.2f).coerceAtLeast(14f), 600, Voice.Display, 12f)
-        text(st.value, r.left, base, size, weight = 600, voice = Voice.Display, maxW = wd)
+        val (size, face) = shrinkShow(st.value, wd, min(20f, ht * 0.2f).coerceAtLeast(14f), 600, 12f)
+        text(st.value, r.left, base, size, weight = 600, voice = face, maxW = wd)
     } else {
         val size = fitValueUnit(st.value, st.unit, wd, min((base - r.top - 26) * 0.9f, if (hero) wd * 0.34f else 20f).coerceAtLeast(11f), 600, 0.44f)
         valueUnit(st.value, st.unit, r.left - size * 0.03f, base, size, unitScale = 0.44f)
@@ -172,7 +175,7 @@ private fun Scene.phoneBento(stats: List<Stat>) {
             listOf(storage, memory, battery, uptime, network).take(n).forEachIndexed { i, st -> tile(RectF(i * (tw + gap), 0f, i * (tw + gap) + tw, h), st) }
         }
         w >= 240 && w > h * 1.15f -> {
-            val hw = ((w - gap) * 0.4f)
+            val hw = max((w - gap) * 0.4f, min(126f, (w - gap) * 0.5f))
             tile(RectF(0f, 0f, hw, h), storage, hero = true)
             val tw = (w - hw - gap * 2) / 2
             val th = (h - gap) / 2
@@ -204,7 +207,7 @@ private fun Scene.phoneRings(stats: List<Stat>, chosen: Stat) {
     val gauges = stats.filter { it.frac != null }
     val network = stats.first { it.id == "network" }
     val uptime = stats.first { it.id == "uptime" }
-    if (wideCard(a) || h < 112) {
+    if (sideCard(a) || h < 112) {
         // Side by side.
         val foot = a.height() >= 120
         val label = a.height() >= 84
@@ -213,11 +216,12 @@ private fun Scene.phoneRings(stats: List<Stat>, chosen: Stat) {
         val ringH = a.height() - (if (foot) 30f else 0f) - (if (label) 20f else 0f)
         val r = min(cw / 2 - 5, ringH / 2)
         val y = a.top + ringH / 2
+        val inner = r * 0.8f
+        // The rings are one set: one number size for all of them.
+        val size = gauges.take(n).minOf { fitValueUnit(it.value, it.unit, inner * 1.45f, inner * 0.46f, 600, 0.5f) }
         gauges.take(n).forEachIndexed { i, st ->
             val x = a.left + cw * (i + 0.5f)
             statRing(st, x, y, r)
-            val inner = r * 0.8f
-            val size = fitValueUnit(st.value, st.unit, inner * 1.45f, inner * 0.46f, 600, 0.5f)
             valueUnit(st.value, st.unit, x + size * 0.03f, y + digitH(size, 600) / 2, size, align = Align.Center, unitScale = 0.5f)
             if (label) text(st.label, x, y + ringH / 2 + 15, 12.5f, c.dim, Align.Center, 600)
             tap(RectF(x - cw / 2, a.top - pad, x + cw / 2, y + ringH / 2 + 22), st.action)
@@ -256,7 +260,7 @@ private fun Scene.phoneList(dev: DeviceInfo, stats: List<Stat>) {
     if (head) {
         val os = "Android ${dev.android}"
         val ow = if (a.width() >= 170) text(os, a.right, a.top + 13, 12.5f, c.dim, Align.End) else 0f
-        text(dev.model.ifBlank { "This phone" }, a.left, a.top + 14, 16.5f, weight = 600, voice = Voice.Display, maxW = a.width() - ow - 10)
+        text(dev.model.ifBlank { "This phone" }, a.left, a.top + 14, 16.5f, weight = 600, voice = show(16.5f), maxW = a.width() - ow - 10)
         top += 28
     }
     val bottom = a.bottom - if (foot) 24f else 0f

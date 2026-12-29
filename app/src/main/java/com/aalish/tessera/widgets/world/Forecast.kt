@@ -70,7 +70,14 @@ private fun Scene.curveFace(wx: WeatherInfo) {
         if (measure(wx.sky.label, 14f) <= room) text(wx.sky.label, a.left + tw + 9, a.top + 16, 14f, c.dim, weight = 500)
         else if (hw == 0f) skyIcon(wx.sky, wx.day, a.right - 13, a.top + 9, 28f)
     }
-    curve(wx, RectF(a.left, a.top + if (head) 32f else 0f, a.right, a.bottom), if (a.width() < 200) min(hours, 12) else hours, labels = true, icons = a.height() >= 210)
+    val few = if (a.width() < 200) min(hours, 12) else hours
+    if (a.height() >= 330 && a.width() >= 124) {
+        val split = a.top + 32 + min((a.height() - 32) * 0.46f, a.width() * 0.62f)
+        curve(wx, RectF(a.left, a.top + 32, a.right, split), few, labels = true, icons = false)
+        weekRows(wx, RectF(a.left, split + 14, a.right, a.bottom))
+        return
+    }
+    curve(wx, RectF(a.left, a.top + if (head) 32f else 0f, a.right, a.bottom), few, labels = true, icons = a.height() >= 210)
 }
 
 private fun Scene.curve(wx: WeatherInfo, r: RectF, hours: Int, labels: Boolean, icons: Boolean) {
