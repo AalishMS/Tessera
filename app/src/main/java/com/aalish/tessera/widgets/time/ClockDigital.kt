@@ -119,7 +119,7 @@ private fun Scene.stack(date: Boolean) {
         return
     }
     val side = date && w >= 250 && w > h * 1.25f
-    val below = !side && date && h > w * 1.25f && h >= 180
+    val below = !side && date && (h >= 240 || (h > w * 1.25f && h >= 180))
     val lead = 0.18f
     val dateH = if (below) 36f else 0f
     val size = fitClock(H24, if (side) a.width() * 0.5f else a.width(), (a.height() - dateH) / (2 + lead), wt)

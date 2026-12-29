@@ -63,7 +63,10 @@ private fun Scene.flap(r: RectF, label: String, weight: Int = 700, fill: Float =
         // The lower flap catches a little more light, which is what makes the card read as two pieces.
         rect(RectF(r.left, mid, r.right, r.bottom), mix(c.tile, c.text, 0.05f))
         if (cutText) textMid(label.trim(), r.centerX(), mid, size, c.text, Align.Center, weight, voice)
-        if (tag != null && r.height() >= 70) text(tag, r.left + rad * 0.7f, r.top + rad * 0.5f + 11f, 11f, c.dim, weight = 600)
+        // AM or PM sits in the corner unless tall digits in a small card would run into it.
+        val clash = tag != null && r.centerX() - measure(label.trim(), size, weight, voice) / 2 < r.left + rad * 0.7f + measure(tag, 11f, 600) + 3 &&
+            mid - digitH(size, weight, voice) / 2 < r.top + rad * 0.5f + 14f
+        if (tag != null && r.height() >= 70 && !clash) text(tag, r.left + rad * 0.7f, r.top + rad * 0.5f + 11f, 11f, c.dim, weight = 600)
     }
     if (!cutText) textMid(label.trim(), r.centerX(), mid, size, c.text, Align.Center, weight, voice)
 }
