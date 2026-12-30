@@ -21,6 +21,7 @@ import com.aalish.tessera.widgets.Registry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -90,8 +91,30 @@ object Updater {
         schedule(ctx)
     }
 
-    /** Runs on each tick: redraw what went stale, or everything if the wallpaper colours moved. */
+    /** When the next tick is owed, or 0 if this process has not worked that out yet. */
+    @Volatile private var due = 0L
+
+    /**
+     * Ticks if one is owed. The alarm from [schedule] and Android's own minute broadcast both come here. OxygenOS lets
+     * even an exact alarm run up to 45 seconds late, which leaves a clock a minute behind. The broadcast is on time but
+     * only reaches a running app, so the alarm is what starts it.
+     */
+    suspend fun onMinute(ctx: Context) {
+        val early = synchronized(this) {
+            val now = System.currentTimeMillis()
+            if (now < due - 500) return
+            (due - now).also { due = now + CLAIM }
+        }
+        delay(early) // never draw the minute that is about to end
+        tick(ctx)
+    }
+
+    /** Long enough to finish a tick, short enough that the next minute runs even if this one failed. */
+    private const val CLAIM = 10_000L
+
+    /** Redraws what went stale, or everything if the wallpaper colours moved. */
     suspend fun tick(ctx: Context) {
+        due = System.currentTimeMillis() + CLAIM
         val store = Store.get(ctx)
         val now = ZonedDateTime.now()
         val recolour = Ambience.fingerprint(Ambience.read(ctx)) != store.lastSeeds
@@ -115,7 +138,7 @@ object Updater {
     fun schedule(ctx: Context, all: List<Placed> = placed(ctx)) {
         val am = ctx.getSystemService(AlarmManager::class.java)
         val pi = PendingIntent.getBroadcast(ctx, 7, Intent(ctx, TickReceiver::class.java).setAction("tick"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        if (all.isEmpty()) { am.cancel(pi); return }
+        if (all.isEmpty()) { am.cancel(pi); due = Long.MAX_VALUE; return }
         var pace = all.maxOf { it.pace }
         // Following the wallpaper needs a regular look at it, as Android does not tell sleeping apps it changed.
         if (pace < Refresh.Quarter && all.any { it.config.colors != ColorSource.Custom }) pace = Refresh.Quarter
@@ -126,7 +149,11 @@ object Updater {
             Refresh.Hourly -> now.plusHours(1).withMinute(0).withSecond(0).withNano(0)
             Refresh.Daily -> LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault())
         }
-        val at = next.toInstant().toEpochMilli() + 30
+        // Another redraw can get here while a late tick is still owed. Keep that one, or its minute is skipped.
+        val at = synchronized(this) {
+            if (due !in 1..System.currentTimeMillis()) due = next.toInstant().toEpochMilli()
+            due
+        }
         if (am.canScheduleExactAlarms()) am.setExact(AlarmManager.RTC, at, pi) else am.set(AlarmManager.RTC, at, pi)
     }
 }

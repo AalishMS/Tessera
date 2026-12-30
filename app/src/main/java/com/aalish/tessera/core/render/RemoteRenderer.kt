@@ -33,7 +33,8 @@ object RemoteRenderer {
     private class Pass(val bitmap: Bitmap, val sink: LiveSink, val description: String, val pace: Refresh)
     class Output(val views: RemoteViews, val pace: Refresh)
 
-    fun build(ctx: Context, id: Int, cfg: WidgetConfig, options: Bundle, d: Snapshot, state: Map<String, String>, ambient: Ambient): Output {
+    fun build(ctx: Context, id: Int, saved: WidgetConfig, options: Bundle, d: Snapshot, state: Map<String, String>, ambient: Ambient): Output {
+        val cfg = SizeProbe.stepsInset(ctx, saved)
         val reported = sizesOf(ctx, cfg, options)
         if (reported.size == 1) {
             val claim = reported[0]
@@ -45,7 +46,7 @@ object RemoteRenderer {
             }
             val size = SizeProbe.resolve(ctx, id, claim)
             if (BuildConfig.DEBUG) android.util.Log.d("Tessera", "#$id ${cfg.kind} reported $claim, real $size")
-            if (size != null) return one(ctx, id, cfg, size, d, state, ambient)
+            if (size != null) return one(ctx, id, cfg, size, d, state, ambient, SizeProbe.measured(ctx, claim))
             // First time at this size: show the face straight away and measure the real box behind it.
             val guess = SizeProbe.guess(ctx, claim)
             val density = ctx.resources.displayMetrics.density
@@ -72,7 +73,7 @@ object RemoteRenderer {
         return listOf(SizeF(sp.cols * 89f - 8, sp.rows * 102f - 8))
     }
 
-    private fun one(ctx: Context, id: Int, cfg: WidgetConfig, size: SizeF, d: Snapshot, state: Map<String, String>, ambient: Ambient): Output {
+    private fun one(ctx: Context, id: Int, cfg: WidgetConfig, size: SizeF, d: Snapshot, state: Map<String, String>, ambient: Ambient, measured: Boolean = false): Output {
         val density = ctx.resources.displayMetrics.density
         val w = size.width * density
         val h = size.height * density
@@ -84,9 +85,14 @@ object RemoteRenderer {
         val dark = if (same) night else null
 
         val rv = RemoteViews(ctx.packageName, R.layout.widget_root)
-        if (dark != null) rv.setIcon(R.id.face, "setImageIcon", Icon.createWithBitmap(light.bitmap), Icon.createWithBitmap(dark.bitmap))
-        else rv.setImageViewIcon(R.id.face, Icon.createWithBitmap(light.bitmap))
-        rv.setContentDescription(R.id.face, light.description.ifBlank { Registry.get(cfg.kind).name })
+        // At the screen's own density nothing rescales it on the way.
+        fun icon(b: Bitmap) = Icon.createWithBitmap(b.apply { this.density = ctx.resources.displayMetrics.densityDpi })
+        val face = if (measured && light.bitmap.width == w.toInt()) R.id.face_exact else R.id.face
+        rv.setViewVisibility(R.id.face, if (face == R.id.face) View.VISIBLE else View.GONE)
+        rv.setViewVisibility(R.id.face_exact, if (face == R.id.face_exact) View.VISIBLE else View.GONE)
+        if (dark != null) rv.setIcon(face, "setImageIcon", icon(light.bitmap), icon(dark.bitmap))
+        else rv.setImageViewIcon(face, icon(light.bitmap))
+        rv.setContentDescription(face, light.description.ifBlank { Registry.get(cfg.kind).name })
         rv.removeAllViews(R.id.live)
         rv.removeAllViews(R.id.over)
         rv.setViewVisibility(R.id.list_box, if (light.sink.list == null) View.GONE else View.VISIBLE)
@@ -105,7 +111,6 @@ object RemoteRenderer {
         light.sink.analogs.forEachIndexed { i, a ->
             val n = dark?.sink?.analogs?.get(i) ?: a
             val v = holder(R.layout.live_analog, a.left, a.top, a.left + a.size, a.top + a.size)
-            fun icon(b: Bitmap) = Icon.createWithBitmap(b.apply { this.density = ctx.resources.displayMetrics.densityDpi })
             val dial = icon(Bitmap.createBitmap(a.size, a.size, Bitmap.Config.ALPHA_8))
             v.setIcon(R.id.analog, "setDial", dial)
             v.setIcon(R.id.analog, "setHourHand", icon(a.hour), icon(n.hour))
@@ -159,7 +164,6 @@ object RemoteRenderer {
             ls.rows.forEachIndexed { i, row ->
                 val r = RemoteViews(ctx.packageName, R.layout.live_row)
                 val nb = nightRows?.getOrNull(i)?.bitmap ?: row.bitmap
-                fun icon(b: Bitmap) = Icon.createWithBitmap(b.apply { this.density = ctx.resources.displayMetrics.densityDpi })
                 r.setIcon(R.id.row_face, "setImageIcon", icon(row.bitmap), icon(nb))
                 r.setViewPadding(R.id.row, 0, 0, 0, ls.gapPx)
                 if (row.action != Action.None) r.setOnClickFillInIntent(R.id.row, Taps.fillIn(id, row.action))

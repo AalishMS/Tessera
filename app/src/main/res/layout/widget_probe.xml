@@ -5,7 +5,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/no_outline"
-    android:clipToOutline="true">
+    android:clipToOutline="true"
+    android:forceDarkAllowed="false">
     <!-- Same speck as widget_root, so both are measured alike. -->
     <FrameLayout
         android:layout_width="1px"

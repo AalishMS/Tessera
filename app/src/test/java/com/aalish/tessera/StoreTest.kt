@@ -24,6 +24,7 @@ class StoreTest {
     @Test fun designsThatAreGoneTurnIntoTheClosestOne() {
         fun after(c: WidgetConfig): WidgetConfig { store.setConfig(7, c); return store.config(7)!! }
         assertEquals("grid", after(WidgetConfig("air", style = "bento")).style)
+        assertEquals("stack", after(WidgetConfig("clock_digital", style = "duo")).style)
         assertEquals("dots", after(WidgetConfig("clock_analog", style = "minimal")).style)
         val words = after(WidgetConfig("words", style = "poster", backdrop = Backdrop.Clear))
         assertEquals("board", words.style); assertEquals(Backdrop.Black, words.backdrop)

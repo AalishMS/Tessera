@@ -42,6 +42,8 @@ class Store private constructor(ctx: Context) {
         when {
             styles.isEmpty() || styles.any { it.id == c.style } -> c
             c.kind == "air" && c.style == "bento" -> c.copy(style = "grid")
+            // Two-tone had its hours over the minutes too.
+            c.kind == "clock_digital" && c.style == "duo" -> c.copy(style = "stack")
             // Loose lettering became a sign, which needs a panel.
             c.kind == "words" && c.backdrop == Backdrop.Clear -> c.copy(style = styles.first().id, backdrop = Backdrop.Black)
             else -> c.copy(style = styles.first().id)

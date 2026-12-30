@@ -93,7 +93,12 @@ Do not edit these by hand:
 - The invisible 1px padded `FrameLayout` in `widget_root.xml` and `widget_probe.xml` stops OxygenOS and ColorOS from squashing widgets.
 - `SizeProbe` measures the real widget height, because some launchers report it wrongly.
 - `SizeProbe.edgeToEdge` adds a margin to 1×1 widgets on OxygenOS and ColorOS, which give them none.
+- `SizeProbe.stepsInset` moves Pixel panels in by 2.5 dp there, because that launcher cuts every widget to a 15 dp curve and would round off the steps.
 - The `ListView` sits in `widget_root.xml` itself because lists only receive their rows in the root layout.
+- `forceDarkAllowed="false"` on both roots stops OxygenOS from inverting faces in dark mode, which turned white digits on a dark wallpaper black.
+- `face_exact` shows the face unscaled where the size was measured. `face` stretches it to fit, and even 2 px of stretch makes dots and pixels uneven.
+- `list_box` comes before `live` in `widget_root.xml`, with elevation to draw it on top. OxygenOS looks for a list only inside the first full-size layout under the finger, and opens the app drawer if it finds none.
+- `Updater.onMinute` is called by both the alarm and `TIME_TICK`. OxygenOS delays exact alarms by up to 45 seconds to group them with other apps' alarms, and `TIME_TICK` is on time but only reaches a running app.
 
 ## Privacy and release
 

@@ -11,6 +11,9 @@ import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.aalish.tessera.R
 import com.aalish.tessera.core.data.Store
+import com.aalish.tessera.core.model.Backdrop
+import com.aalish.tessera.core.model.Grain
+import com.aalish.tessera.core.model.WidgetConfig
 import com.aalish.tessera.core.provider.Updater
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -40,6 +43,9 @@ object SizeProbe {
         return null
     }
 
+    /** Whether the size for [claim] was measured, so it is right to within a pixel or two. */
+    fun measured(ctx: Context, claim: SizeF) = Store.get(ctx).raw.contains(key(claim))
+
     /** Measured size if there is one, else the best estimate. Never starts a probe. */
     fun known(ctx: Context, claim: SizeF): SizeF =
         Store.get(ctx).raw.getString(key(claim), null)?.split('x')?.let { SizeF(it[0].toFloat(), it[1].toFloat()) } ?: guess(ctx, claim)
@@ -56,8 +62,17 @@ object SizeProbe {
     }
 
     /** OxygenOS and ColorOS strip the margin from single-cell widgets, so those have to bring their own. */
-    fun edgeToEdge(ctx: Context, claim: SizeF): Boolean {
-        if (claim.width > 80 || claim.height > 136 || Build.MANUFACTURER.lowercase() !in setOf("oneplus", "oppo", "realme")) return false
+    fun edgeToEdge(ctx: Context, claim: SizeF) = claim.width <= 80 && claim.height <= 136 && oplus(ctx)
+
+    /** Their launcher also cuts every widget to a rounded shape, which takes the steps off a pixel corner that touches the edge. */
+    fun stepsInset(ctx: Context, cfg: WidgetConfig): WidgetConfig =
+        if (cfg.grain == Grain.Pixels && cfg.backdrop != Backdrop.Clear && cfg.margin < STEPS_DP && oplus(ctx)) cfg.copy(margin = STEPS_DP) else cfg
+
+    /** The least that keeps the largest steps of a 16 dp corner inside a 15 dp curve. */
+    private const val STEPS_DP = 2.5f
+
+    private fun oplus(ctx: Context): Boolean {
+        if (Build.MANUFACTURER.lowercase() !in setOf("oneplus", "oppo", "realme")) return false
         val home = ctx.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
         return home in setOf("com.android.launcher", "com.oppo.launcher", "net.oneplus.launcher")
     }

@@ -22,7 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Runs [block] off the main thread while keeping the broadcast alive. */
-private fun BroadcastReceiver.async(block: suspend () -> Unit) {
+internal fun BroadcastReceiver.async(block: suspend () -> Unit) {
     val r = goAsync()
     Updater.scope.launch { try { block() } catch (e: Throwable) { android.util.Log.e("Tessera", "receiver", e) } finally { runCatching { r?.finish() } } }
 }
@@ -46,7 +46,7 @@ abstract class FaceProvider(private val kind: String) : AppWidgetProvider() {
 }
 
 class TickReceiver : BroadcastReceiver() {
-    override fun onReceive(ctx: Context, i: Intent) = async { Updater.tick(ctx.applicationContext) }
+    override fun onReceive(ctx: Context, i: Intent) = async { Updater.onMinute(ctx.applicationContext) }
 }
 
 /** Boot, app update, clock and language changes: everything on screen may be wrong, so redraw it all. An alarm only concerns the clocks. */

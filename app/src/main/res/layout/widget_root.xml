@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- android:id/background stops Android 12 launchers from cropping our own panel shapes. -->
+<!-- android:id/background stops Android 12 launchers from cropping our own panel shapes. forceDarkAllowed stops OxygenOS
+     from inverting faces in dark mode, which turned white digits on a dark wallpaper black. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/no_outline"
     android:clipToOutline="true"
+    android:forceDarkAllowed="false"
     android:clipChildren="false">
     <!-- OxygenOS squashes widgets by up to 40 percent to line them up with icons, unless a view inside has vertical
          padding of its own. This invisible speck opts out, so widgets get the normal even margin. -->
@@ -19,15 +21,23 @@
         android:layout_height="match_parent"
         android:importantForAccessibility="yes"
         android:scaleType="fitXY" />
-    <FrameLayout
-        android:id="@+id/live"
+    <!-- Used instead when the real size was measured. That is right to a pixel or two, and stretching by so little makes dots
+         and pixels uneven, so this one shows the picture as it was drawn. -->
+    <ImageView
+        android:id="@+id/face_exact"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-    <!-- Lists only get their rows when they sit in the root layout, so this one waits here for faces that need it. -->
+        android:layout_height="match_parent"
+        android:importantForAccessibility="yes"
+        android:scaleType="center"
+        android:visibility="gone" />
+    <!-- Lists only get their rows when they sit in the root layout, so this one waits here for faces that need it.
+         OxygenOS only lets a list scroll if it is inside the first full-size layout under the finger; otherwise the swipe
+         opens the app drawer. So this comes before "live", and elevation puts it back above it. -->
     <FrameLayout
         android:id="@+id/list_box"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:elevation="1px"
         android:visibility="gone">
         <ListView
             android:id="@+id/list"
@@ -42,7 +52,12 @@
             android:scrollbars="none" />
     </FrameLayout>
     <FrameLayout
-        android:id="@+id/over"
+        android:id="@+id/live"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
+    <FrameLayout
+        android:id="@+id/over"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:elevation="2px" />
 </FrameLayout>

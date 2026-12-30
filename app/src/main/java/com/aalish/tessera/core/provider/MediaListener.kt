@@ -159,12 +159,13 @@ object LiveEvents {
                         if (level != -1 && now != level) Updater.scope.launch { Updater.update(app) { Need.Battery in it.spec.needs } }
                         level = now
                     }
+                    Intent.ACTION_TIME_TICK -> async { Updater.onMinute(app) }
                     Intent.ACTION_WALLPAPER_CHANGED, Intent.ACTION_SCREEN_ON -> Updater.scope.launch { delay(if (i.action == Intent.ACTION_SCREEN_ON) 0 else 700); Updater.tick(app) }
                 }
             }
         }
         @Suppress("DEPRECATION")
-        val f = IntentFilter().apply { addAction(Intent.ACTION_BATTERY_CHANGED); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_WALLPAPER_CHANGED) }
+        val f = IntentFilter().apply { addAction(Intent.ACTION_BATTERY_CHANGED); addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_WALLPAPER_CHANGED) }
         app.registerReceiver(r, f)
         runCatching {
             android.app.WallpaperManager.getInstance(app).addOnColorsChangedListener({ _, which ->
