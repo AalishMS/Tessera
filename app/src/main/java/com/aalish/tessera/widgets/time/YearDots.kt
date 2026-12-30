@@ -52,6 +52,12 @@ val yearDotsSpec = WidgetSpec(
             text(count, a.left, a.bottom, fit(count, a.width() + 1, 1e6f, 500, Voice.Label).coerceAtMost(ls), c.text)
         }
         field.bottom = a.bottom - cap - ls * 0.95f
+    } else if (count.isNotEmpty()) {
+        field.set(when (cfg.opt("count", "left")) {
+            "gone" -> counted(a, "${today.dayOfYear}", plural(today.dayOfYear, "day"))
+            "percent" -> counted(a, "${today.dayOfYear * 100 / len}", "%")
+            else -> counted(a, "$left", "left")
+        })
     }
     if (style == "months") byMonth(field) else days(field)
 }

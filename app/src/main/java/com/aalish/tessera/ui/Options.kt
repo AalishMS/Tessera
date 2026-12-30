@@ -117,7 +117,6 @@ fun OptionsTab(cfg: WidgetConfig, spec: WidgetSpec, onChange: (WidgetConfig) -> 
                     }
                 }
             }
-            is OptionSpec.Tint -> { Heading(o.label); TintRow(cfg.opt(o.key).removePrefix("#").toLongOrNull(16)?.toInt()?.let { it or 0xFF000000.toInt() }) { v -> onChange(cfg.with(o.key, v?.let { "#%06X".format(it and 0xFFFFFF) } ?: "")) } }
         }
     }
     Heading("When tapped")
@@ -133,7 +132,7 @@ fun OptionsTab(cfg: WidgetConfig, spec: WidgetSpec, onChange: (WidgetConfig) -> 
         Text("Opens $name", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
     }
     Spacer(Modifier.height(10.dp))
-    SwitchRow("Motion", cfg.flag("motion", true), "Small looping animations, such as rain or sound bars.") { onChange(cfg.with("motion", if (it) "1" else "0")) }
+    SwitchRow("Motion", cfg.flag("motion", true), "Small looping animations, such as the sound bars.") { onChange(cfg.with("motion", if (it) "1" else "0")) }
     if (picking) AppPicker(emptyList(), 1, onDismiss = { picking = false }) { picking = false; it.firstOrNull()?.let { p -> onChange(cfg.copy(tap = "app:$p")) } }
 }
 

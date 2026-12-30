@@ -39,7 +39,7 @@ val photoSpec = WidgetSpec(
     id = "photo", name = "Photo", category = Category.Media,
     blurb = "A picture on your home screen, from your phone or from the collection that comes with the app.",
     cols = 2, rows = 2,
-    styles = listOf(StyleSpec("plain", "Photo"), StyleSpec("print", "Framed print"), StyleSpec("pair", "Pair")),
+    styles = listOf(StyleSpec("plain", "Photo"), StyleSpec("print", "Framed print")),
     options = listOf(
         OptionSpec.Photos("photos", "Pictures", 12),
         OptionSpec.Choice("finish", "Finish", listOf("auto" to "Match look", "original" to "Original", "dots" to "Dots", "pixels" to "Pixels", "mono" to "Black and white"), "auto"),
@@ -51,20 +51,19 @@ val photoSpec = WidgetSpec(
     val refs = cfg.opt("photos").split('|').map { it.trim() }.filter { it.isNotEmpty() }
     val turn = if (cfg.opt("rotate", "day") == "hour") d.today.toEpochDay() * 24 + d.now.hour else d.today.toEpochDay()
     val at = if (refs.isEmpty()) 0 else (turn % refs.size).toInt()
-    // The photo whose turn it is, then the one after it. Files that have gone missing are passed over.
+    // The photo whose turn it is, or the next one that is still there.
     val order = if (refs.isEmpty()) listOf(PhotoLibrary.default.ref) else refs.indices.map { refs[(at + it) % refs.size] }
     val want = (max(w, h) * u).toInt()
-    val shots = order.asSequence().mapNotNull { r -> PhotoStore.load(ctx, r, want)?.let { Shot(it, PhotoLibrary.find(r)) } }.take(if (style == "pair") 2 else 1).toList()
-    if (shots.isEmpty()) { panel(); needs("add_photo_alternate", "Choose a photo", Action.Edit); return@WidgetSpec }
-    description = shots[0].own?.title ?: if (refs.size > 1) "Photo ${at + 1} of ${refs.size}" else "Photo"
+    val shot = order.asSequence().mapNotNull { r -> PhotoStore.load(ctx, r, want)?.let { Shot(it, PhotoLibrary.find(r)) } }.firstOrNull()
+    if (shot == null) { panel(); needs("add_photo_alternate", "Choose a photo", Action.Edit); return@WidgetSpec }
+    description = shot.own?.title ?: if (refs.size > 1) "Photo ${at + 1} of ${refs.size}" else "Photo"
     tapAll(Action.Edit)
     when {
-        style == "print" && s >= 64 -> photoPrint(shots[0])
-        style == "pair" && s >= 64 && max(w, h) >= 120 -> photoPair(shots)
+        style == "print" && s >= 64 -> photoPrint(shot)
         else -> {
             val p = shapePath()
-            if (dots) { panel(); picture(shots[0], aboveCaption(p, box), paper = 0); captionText(box, c.text) }
-            else captionOver(picture(shots[0], p), box)
+            if (dots) { panel(); picture(shot, aboveCaption(p, box), paper = 0); captionText(box, c.text) }
+            else captionOver(picture(shot, p), box)
         }
     }
 }
@@ -138,12 +137,15 @@ private fun Scene.aboveCaption(p: Path, r: RectF): Path {
 private fun Scene.photoPrint(shot: Shot) {
     // With no panel to act as the mat, it is paper white.
     val paper = cfg.backdrop == Backdrop.Clear || cfg.backdrop == Backdrop.Outline
-    if (paper) path(shapePath(), MAT) else panel()
-    val ink = if (paper) MAT_INK else c.text
+    // Dots have a ground of their own, so there the mat is the opposite of it, or the frame would not show.
+    val mat = when { paper -> MAT; dots -> c.text; else -> 0 }
+    val ground = if (paper) MAT_INK else c.bg or (0xFF shl 24)
+    if (mat != 0) path(shapePath(), mat) else panel()
+    val ink = if (paper) MAT_INK else if (dots) ground else c.text
     val edge = if (ink.tone() > 50) WHITE.alpha(0.12f) else BLACK.alpha(0.12f)
     fun hang(p: Path) {
         // The pop colour is picked for the wallpaper there, not for paper.
-        picture(shot, p, ink, 0, if (paper) null else c.pop)
+        if (dots) picture(shot, p, mat, ground, if (paper) null else c.pop) else picture(shot, p, ink, 0)
         // A hairline where the mat is cut, so a pale sky does not melt into it.
         if (!dots) strokePath(p, 0.7f, edge)
     }
@@ -176,34 +178,4 @@ private fun Scene.photoPrint(shot: Shot) {
         wantsTime() -> clock("HH:mm", "h:mm", r.centerX(), y, 12f, ink.alpha(0.75f), Align.Center, 500, Voice.Label)
         else -> clock("d MMMM", "d MMMM", r.centerX(), y, 12f, ink.alpha(0.75f), Align.Center, 500, Voice.Label)
     }
-}
-
-// ---- pair -----------------------------------------------------------------------------------------------------------------
-
-/** Two pictures side by side, the first a little larger. A single picture runs across both halves instead. */
-private fun Scene.photoPair(shots: List<Shot>) {
-    val gap = 5f
-    val shape = shapePath()
-    val across = w >= h
-    val two = shots.size > 1
-    val cut = (if (across) w else h) * if (two) 0.58f else 0.5f
-    val first = if (across) RectF(0f, 0f, cut - gap / 2, h) else RectF(0f, 0f, w, cut - gap / 2)
-    val second = if (across) RectF(cut + gap / 2, 0f, w, h) else RectF(0f, cut + gap / 2, w, h)
-    fun tile(r: RectF) = Path().apply { addRoundRect(r, 7f, 7f, Path.Direction.CW); op(shape, Path.Op.INTERSECT) }
-    val p1 = tile(first)
-    val p2 = tile(second)
-    val inset = min(pad, 14f)
-    val foot = RectF(first.left + inset, first.top + inset, first.right - inset, first.bottom - inset)
-    fun whole(a: Path) = Path().apply { addPath(a); addPath(p2) }
-    if (dots) {
-        path(p1, c.bg); path(p2, c.bg)
-        val q = aboveCaption(p1, foot)
-        picture(shots[0], if (two) q else whole(q), paper = 0)
-        if (two) picture(shots[1], p2, paper = 0)
-        captionText(foot, c.text)
-        return
-    }
-    val filled = picture(shots[0], if (two) p1 else whole(p1))
-    if (two) picture(shots[1], p2)
-    captionOver(Path().apply { op(filled, p1, Path.Op.INTERSECT) }, foot)
 }

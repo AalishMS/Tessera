@@ -72,6 +72,12 @@ private fun Scene.wheels(k: Counter, wheels: Int, x: Float, base: Float, size: F
 
 private fun Scene.padded(k: Counter, wheels: Int) = if (grainy) k.big.padStart(wheels, '0') else k.big
 
+/** How many wheels fit without making the count any smaller. */
+private fun Scene.spare(k: Counter, maxW: Float, maxH: Float): Int {
+    val own = fit(k.big, maxW, maxH, 700)
+    return if (!grainy) 1 else (4 downTo 2).firstOrNull { fit(padded(k, it), maxW, maxH, 700) >= own - 0.01f } ?: 1
+}
+
 /** Minus and plus round the number when the widget is short, beside it when it is wide, under it when it is tall. */
 private fun Scene.stepper(k: Counter) {
     val a = area
@@ -96,9 +102,10 @@ private fun Scene.stepper(k: Counter) {
         round("remove", a.left + br, cy, br, c.tile, c.text, k.minus)
         round("add", a.right - br, cy, br, c.accent, c.onAccent, k.plus)
         val room = a.width() - br * 4 - 16
-        val pad = if (room >= 150) 4 else 1
         val label = named && a.height() >= 58 && room >= 34
-        val ns = fit(padded(k, pad), room, a.height() * (if (label) 0.58f else 0.7f), 700)
+        val tall = a.height() * if (label) 0.58f else 0.7f
+        val pad = spare(k, room, tall)
+        val ns = fit(padded(k, pad), room, tall, 700)
         val dh = digitH(ns, 700)
         val top = cy - (dh + if (label) 19f else 0f) / 2
         wheels(k, pad, cx, top + dh, ns, Align.Center)
@@ -112,16 +119,17 @@ private fun Scene.stepper(k: Counter) {
         round("remove", a.right - br, a.bottom - br * 3 - 10, br, c.tile, c.text, k.minus)
         val top = a.top + if (named) 26f else 0f
         if (named) text(k.title, a.left, a.top + 13, 15f, c.dim, weight = 600, maxW = a.width() - br * 2 - 16)
-        val ns = fit(padded(k, 4), a.width() - br * 2 - 22, a.bottom - top, 700)
-        wheels(k, 4, a.left, a.bottom, ns)
+        val pad = spare(k, a.width() - br * 2 - 22, a.bottom - top)
+        val ns = fit(padded(k, pad), a.width() - br * 2 - 22, a.bottom - top, 700)
+        wheels(k, pad, a.left, a.bottom, ns)
         return
     }
     // Two buttons always fit side by side, even one column wide.
     val br = min((s * 0.14f).coerceIn(19f, 30f), (a.width() - 6) / 4)
     if (named) text(k.title, a.left, a.top + 12, 14.5f, c.dim, weight = 600, maxW = a.width())
     val top = a.top + if (named) 24f else 0f
-    val pad = if (a.width() >= 90) 3 else 1
     val low = a.bottom - br * 2 - 14
+    val pad = spare(k, a.width(), low - top)
     val ns = fit(padded(k, pad), a.width(), low - top, 700)
     wheels(k, pad, a.left, top + (low - top + digitH(ns, 700)) / 2, ns)
     round("remove", a.left + br, a.bottom - br, br, c.tile, c.text, k.minus)
@@ -182,20 +190,26 @@ private fun Scene.tally(k: Counter) {
     if (shown == 0 && r.height() >= 20) textMid("Tap to count", r.left, r.centerY(), 13f, c.dim, maxW = r.width())
 }
 
-/** The tally on a board of marks: two between strokes, or one when space is short, and no two of quite the same length. */
+/** The tally in marks: two between strokes, or one when space is short, and a quieter slash that climbs one mark at a time. */
 private fun Scene.tallyBoard(k: Counter, r: RectF) {
     var apart = 3
-    var p = pitchFor(r.width(), pitch * 1.5f)
+    // From marks of a good size down, one more mark across at a time, until there is room for enough of them.
+    val fewest = marksIn(r.width(), pitchFor(r.width(), pitch * 1.5f))
+    fun pitchWhere(enough: (Float) -> Boolean): Float {
+        var n = fewest
+        fun at() = r.width() / (n - 1 + MARK)
+        while (at() > 2.9f && !enough(at())) n++
+        return at()
+    }
     // Four strokes, what the slash reaches past them on both sides, and the space to the next five.
     fun across(p: Float) = (marksIn(r.width(), p) + apart) / (apart * 4 + 2 + apart)
     fun down(p: Float) = (marksIn(r.height(), p) + 2) / 10
-    while (p > 2.9f && (down(p) < 1 || across(p) * down(p) * 5 < k.n)) p = pitchFor(r.width(), p * 0.95f)
+    var p = pitchWhere { down(it) >= 1 && across(it) * down(it) * 5 >= k.n }
     if (across(p) * down(p) * 5 < k.n) apart = 2
     if (across(p) * down(p) * 5 < k.n) {
         // More than the board can hold: marks of a good size again, and the board starts over when it is full.
         apart = 3
-        p = pitchFor(r.width(), pitch * 1.5f)
-        while (p > 2.9f && (down(p) < 1 || across(p) < 2)) p = pitchFor(r.width(), p * 0.95f)
+        p = pitchWhere { down(it) >= 1 && across(it) >= 2 }
     }
     val cols = marksIn(r.width(), p)
     val rows = marksIn(r.height(), p)
@@ -213,12 +227,16 @@ private fun Scene.tallyBoard(k: Counter, r: RectF) {
         val y0 = rows - used * tall - (used - 1) * 2 + g / perRow * (tall + 2)
         val ink = if (i == shown - 1) c.pop else c.text
         if (i % 5 < 4) {
-            val x = x0 + 2 + i % 5 * apart
-            val slack = if (tall >= 10) 2.6f else 1.9f
-            for (y in (noise(i, 5) * slack).toInt() until tall - (noise(i, 9) * slack).toInt()) put(x, y0 + y, ink)
-        } else for (x in 0..apart * 4 + 1) put(x0 + x, y0 + (tall * 0.76f - tall * 0.5f * x / (apart * 4 + 1f)).toInt(), ink)
+            for (y in 0 until tall) put(x0 + 2 + i % 5 * apart, y0 + y, ink)
+        } else {
+            // In the ink of the strokes it would grow together with them.
+            val slash = if (i == shown - 1) c.pop else c.dim
+            val run = apart * 4 + 2
+            // Too low for the climb, so the stroke goes straight across.
+            for (n in 0 until run) put(x0 + n, if (tall < run) y0 + tall / 2 else y0 + (tall + run) / 2 - 1 - n, slash)
+        }
     }
-    lattice(RectF(r.left, r.bottom - (rows - 1 + MARK) * p - 0.02f, r.right + 0.02f, r.bottom), p) { i, j, _, _ -> lit[j * cols + i].let { if (it == 0) c.track else it } }
+    lattice(RectF(r.left, r.bottom - (rows - 1 + MARK) * p - 0.02f, r.right + 0.02f, r.bottom), p) { i, j, _, _ -> lit[j * cols + i] }
 }
 
 /** One cell: the number, with a small minus underneath when there is room. */

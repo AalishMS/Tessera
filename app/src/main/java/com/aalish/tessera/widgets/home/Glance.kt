@@ -61,15 +61,18 @@ val glanceSpec = WidgetSpec(
     if (style == "day") dayCard(e) else headline(e)
 }
 
+/** From the left edge of a sky to the temperature beside it, in widths of the sky. A sprite fills its square, rays and all. */
+private val Scene.beside get() = if (grainy) 1.32f else 1.12f
+
 /** Sky and temperature with [mid] as their middle. Returns the width used. */
 private fun Scene.outside(x: Float, mid: Float, size: Float, k: Float, align: Align = Align.Start): Float {
     val wx = d.weather ?: return 0f
     val t = "${wx.temp.roundToInt()}°"
-    val all = k * 1.12f + measure(t, size, 600)
+    val all = k * beside + measure(t, size, 600)
     val l = if (align == Align.End) x - all else x
     // The date or the minutes left carry the colour here, so the sun stays white.
     sky(wx.sky, wx.day, l + k / 2, mid, k, pop = c.text)
-    textMid(t, l + k * 1.12f, mid, size, weight = 600)
+    textMid(t, l + k * beside, mid, size, weight = 600)
     tap(RectF(l - 4, mid - 20, l + all + 6, mid + 20), Action.Page("weather"), 16f)
     return all
 }
@@ -130,7 +133,7 @@ private fun Scene.dayCard(e: CalEvent?) {
         val facts = h > 150
         val floor = a.bottom - if (event) 42f else 0f
         val day = if (facts) 16f else 13.5f
-        val sky = if (!facts || !wx) 0f else 24f * 1.12f + measure("${d.weather!!.temp.roundToInt()}°", 14f, 600)
+        val sky = if (!facts || !wx) 0f else 24f * beside + measure("${d.weather!!.temp.roundToInt()}°", 14f, 600)
         val name = format("EEEE").takeIf { w > 110 && measure(it, day, 600) <= a.width() - sky - if (sky > 0) 8f else 0f } ?: format("EEE")
         text(name, a.left, a.top + 13, day, if (facts) c.text else c.dim, weight = 600)
         if (sky > 0f) outside(a.right, a.top + 8, 14f, 24f, Align.End)

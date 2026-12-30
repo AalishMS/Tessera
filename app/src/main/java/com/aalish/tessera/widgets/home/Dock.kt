@@ -195,7 +195,7 @@ private fun Scene.names(apps: List<Pair<AppEntry?, Pair<String, String>>>) {
     val widest = apps.take(full).maxBy { measure(it.second.second, 100f, 600, Voice.Display) }.second.second
     val room = if (apps.take(full).any { playing(it.first, it.second.first) }) 12f else 0f
     fun wide(k: Int) = (a.width() - gap * (k - 1)) / k
-    fun size(k: Int) = min(fit(widest, wide(k) - room, a.height() / ceil(min(apps.size, perCol * k) / k.toFloat()) * 0.44f, 600), 44f)
+    fun size(k: Int) = min(fit(widest, wide(k) - room, a.height() / ceil(min(apps.size, perCol * k) / k.toFloat()) * 0.52f, 600), 44f)
     // Show as many names as possible, then in the columns that make them largest.
     val cols = (1..most).filter { min(apps.size, perCol * it) == full }.maxBy { size(it) - it * 0.1f }
     val shown = apps.take(full)

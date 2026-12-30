@@ -9,7 +9,6 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -121,8 +120,6 @@ class Scene(
 
     fun linear(x0: Float, y0: Float, x1: Float, y1: Float, vararg colors: Int, stops: FloatArray? = null): Shader =
         LinearGradient(x0, y0, x1, y1, colors, stops, Shader.TileMode.CLAMP)
-    fun radial(x: Float, y: Float, r: Float, vararg colors: Int, stops: FloatArray? = null): Shader =
-        RadialGradient(x, y, r.coerceAtLeast(0.1f), colors, stops, Shader.TileMode.CLAMP)
 
     // ---- shapes ------------------------------------------------------------------------------------------------
 
@@ -192,6 +189,9 @@ class Scene(
     /** How many marks go round a ring of radius [r]. A multiple of four keeps it symmetrical. */
     fun ringMarks(r: Float, width: Float): Int = (2 * Math.PI.toFloat() * r / (width.coerceIn(1.4f, 9f) * 1.32f) / 4).toInt().coerceAtLeast(2) * 4
 
+    /** Side of one square in a ring of pixels [width] thick. */
+    internal fun ringCell(width: Float) = crisp((width / 2).coerceIn(1.6f, 5f)).coerceAtLeast(1 / u)
+
     /** An arc as marks. Every arc of the same radius and width shares one set of positions, so a value lies exactly on its track. */
     private fun grainArc(x: Float, y: Float, r: Float, start: Float, sweep: Float, width: Float, color: Int) {
         if (r <= 0.5f) return
@@ -199,7 +199,7 @@ class Scene(
         val span = abs(sweep).coerceAtMost(360f)
         if (blocky) {
             // Square cells around the centre: the ring a pixel artist would draw.
-            val k = crisp((width / 2).coerceIn(1.6f, 5f)).coerceAtLeast(1 / u)
+            val k = ringCell(width)
             // Whole cells for both edges, or single cells poke out at the top, bottom and sides.
             val outer = round((r + width / 2) / k) * k
             val inner = outer - max(1f, round(width / k)) * k
@@ -218,11 +218,15 @@ class Scene(
         }
         val n = ringMarks(r, width)
         val step = 360f / n
-        val first = round(from / step).toInt()
-        val lit = if (span >= 360f) n else round(span / step).toInt().coerceAtLeast(1)
-        val out = FloatArray(lit * 2)
-        for (j in 0 until lit) {
-            val a = Math.toRadians(((first + j) * step - 90).toDouble())
+        dotArc(x, y, r, round(from / step) * step, step, if (span >= 360f) n else round(span / step).toInt().coerceAtLeast(1), width, color)
+    }
+
+    /** [count] dots on a ring, the first at [from] degrees and the rest [step] apart. */
+    internal fun dotArc(x: Float, y: Float, r: Float, from: Float, step: Float, count: Int, width: Float, color: Int) {
+        if (count < 1) return
+        val out = FloatArray(count * 2)
+        for (j in 0 until count) {
+            val a = Math.toRadians((from + j * step - 90).toDouble())
             out[j * 2] = x + r * kotlin.math.cos(a).toFloat(); out[j * 2 + 1] = y + r * kotlin.math.sin(a).toFloat()
         }
         marks(out, out.size, width.coerceIn(1.4f, 9f), color)
@@ -415,38 +419,6 @@ class Scene(
         return l.height / k
     }
 
-    /**
-     * A sentence whose facts stand out from the words between them. [parts] pairs text with "is a fact".
-     * Fits itself between [minSize] and [maxSize] and returns the height used.
-     */
-    fun sentence(parts: List<Pair<String, Boolean>>, r: RectF, minSize: Float, maxSize: Float, voice: Voice = Voice.Display, lineHeight: Float = 1.12f, bottom: Boolean = false, fact: Int = c.text, rest: Int = c.dim, weight: Int = 600): Float {
-        val k = 8f
-        val str = android.text.SpannableStringBuilder()
-        for ((t, on) in parts) { val from = str.length; str.append(t); str.setSpan(android.text.style.ForegroundColorSpan(if (on) fact else rest), from, str.length, 0) }
-        fun lay(sz: Float): StaticLayout {
-            val p = TextPaint(setText(sz, fact, weight, voice, null, null, k))
-            if (lifted(fact)) p.setShadowLayer(sz * 0.12f * k, 0f, 0.6f * k, 0x66000000)
-            return StaticLayout.Builder.obtain(str, 0, str.length, p, (r.width() * k).toInt().coerceAtLeast(1)).setIncludePad(false).setLineSpacing(0f, lineHeight)
-                .setMaxLines((r.height() / (sz * lineHeight)).toInt().coerceAtLeast(1)).setEllipsize(TextUtils.TruncateAt.END).setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).build()
-        }
-        val sz = fitParagraph(str.toString(), r.width(), r.height(), minSize, maxSize, weight, voice, lineHeight)
-        val l = lay(sz)
-        val hh = l.height / k
-        val n = canvas.save()
-        canvas.translate(r.left, if (bottom) r.bottom - hh else r.top); canvas.scale(1 / k, 1 / k)
-        l.draw(canvas)
-        canvas.restoreToCount(n)
-        return hh
-    }
-
-    /** Text running clockwise around a circle, starting at [start] degrees from 12 o'clock and centred there. */
-    fun textAround(t: String, x: Float, y: Float, r: Float, start: Float, size: Float, color: Int = c.text, weight: Int = 600, voice: Voice = Voice.Display, tracking: Float = 0.04f) {
-        val p = setText(size, color, weight, voice, null, tracking)
-        val len = p.measureText(t)
-        val arc = Path().apply { addArc(RectF(x - r, y - r, x + r, y + r), start - 90 - Math.toDegrees((len / 2 / r).toDouble()).toFloat(), 359.9f) }
-        canvas.drawTextOnPath(t, arc, 0f, 0f, p)
-    }
-
     /** Largest size in [minSize]..[maxSize] at which the wrapped text fits the box. */
     fun fitParagraph(t: String, width: Float, height: Float, minSize: Float, maxSize: Float, weight: Int = 400, voice: Voice = Voice.Label, lineHeight: Float = 1.18f, font: String? = null): Float {
         var lo = minSize
@@ -477,9 +449,9 @@ class Scene(
     }
 
     /** [s] about [size] on its longer side, centred on [x],[y], in the marks of the current look. */
-    fun sprite(s: Sprite, x: Float, y: Float, size: Float, ink: Int = c.text, dim: Int = c.dim, pop: Int = c.pop) {
+    fun sprite(s: Sprite, x: Float, y: Float, size: Float, ink: Int = c.text, dim: Int = c.dim, pop: Int = c.pop, inside: Int = ink) {
         val cell = max(1f, round(size * u / max(s.w, s.h))) / u + 0.001f
-        drawSprite(s, rectOf(x - s.w * cell / 2, y - s.h * cell / 2, s.w * cell, s.h * cell), ink, dim, pop, dotted)
+        drawSprite(s, rectOf(x - s.w * cell / 2, y - s.h * cell / 2, s.w * cell, s.h * cell), ink, dim, pop, dotted, inside)
     }
 
     // ---- images ------------------------------------------------------------------------------------------------

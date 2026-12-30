@@ -39,7 +39,8 @@ val forecastSpec = WidgetSpec(
     tapAll(Action.Page("weather"))
     val a = box
     when {
-        w < 110 && (style == "curve" || h < 150) -> wxSmall(wx)
+        w < 110 && style == "curve" -> wxSmall(wx)
+        w < 110 && h < 150 -> nextDay(wx)
         style == "week" -> weekRows(wx, if (a.height() < 60) RectF(a.left, a.top - 2, a.right, a.bottom + 2) else a)
         style == "days" -> dayColumns(wx, a)
         else -> curveFace(wx)
@@ -48,6 +49,20 @@ val forecastSpec = WidgetSpec(
 
 private fun Scene.dayLabel(i: Int, date: String, short: Boolean = false): String =
     if (i == 0 && !short) "Today" else format("EEE", runCatching { LocalDate.parse(date) }.getOrDefault(d.today.plusDays(i.toLong())).atStartOfDay(d.now.zone))
+
+/** One cell of the week: tomorrow, which the weather widget does not show. */
+private fun Scene.nextDay(wx: WeatherInfo) {
+    val dp = wx.days.getOrNull(1) ?: run { wxSmall(wx); return }
+    val a = box
+    val named = a.height() >= 50
+    if (named) text(dayLabel(1, dp.date), cx, a.top + 9, 12.5f, c.dim, Align.Center, 600)
+    val top = a.top + if (named) 14f else 0f
+    val size = fit(deg(dp.hi), a.width(), (a.bottom - top) * 0.32f, 600)
+    val dh = digitH(size, 600)
+    temp(dp.hi, cx, a.bottom - dh / 2, size, align = Align.Center, weight = 600)
+    val isz = min(a.width(), a.bottom - dh - 5 - top)
+    sky(dp.sky, true, cx, top + isz / 2, isz, mono = cfg.opt("icons", "color") == "mono")
+}
 
 // ---- hours: a temperature curve with rain underneath ----------------------------------------------------------------
 
@@ -123,7 +138,8 @@ private fun Scene.curve(wx: WeatherInfo, r: RectF, hours: Int, skies: Boolean = 
     val ns = 12.5f
     val nh = digitH(ns, 600, Voice.Label)
     val headroom = nh + if (grainy) 6 + pitch * 1.4f else 8f
-    val floor = plot.height() * (if (rainy) 0.24f else 0.08f)
+    // In dots and pixels the coldest hour has its number under the line, where nothing comes between the two.
+    val floor = (plot.height() * (if (rainy) 0.24f else 0.08f)).let { if (grainy && plot.height() >= 64) max(it, nh + 9) else it }
     val y1 = plot.top + headroom
     val y2 = plot.bottom - floor
     fun py(t: Double) = y2 - ((t - lo) / span).toFloat() * (y2 - y1)
@@ -139,6 +155,12 @@ private fun Scene.curve(wx: WeatherInfo, r: RectF, hours: Int, skies: Boolean = 
         val wet = IntArray(b.cols) { i -> pts[(i / (b.cols - 1f) * (n - 1)).roundToInt()].rainChance.let { if (it < 15) 0 else ceil(it / 100f * floor / b.pitch).toInt().coerceAtLeast(1) } }
         val labels = peaks.mapNotNull { i ->
             val col = (i * (b.cols - 1f) / (n - 1)).roundToInt()
+            if (i == peaks.last() && peaks.size == 2 && plot.height() >= 64) {
+                val at = peakBox(i, 0f)
+                val under = ((b.col(at.left) - 1).coerceAtLeast(0)..(b.col(at.right) + 1).coerceAtMost(b.cols - 1)).maxOf { row[it] }
+                val low = peakBox(i, b.y(under) + b.mark / 2 + 4 + nh)
+                return@mapNotNull if (i != 0 && low.left < b.x(3)) null else i to low
+            }
             val at = peakBox(i, 0f)
             // Clear the highest part of the line under the whole number, not only its middle.
             val over = ((b.col(at.left) - 2).coerceAtLeast(0)..(b.col(at.right) + 2).coerceAtMost(b.cols - 1)).minOf { row[it] }.coerceAtMost(row[col])
@@ -244,7 +266,8 @@ internal fun Scene.weekRows(wx: WeatherInfo, r: RectF, quiet: Boolean = false) {
         textMid(deg(dp.hi), r.right, y, fs, c.text, Align.End, 600)
         if (bars) {
             textMid(deg(dp.lo), b0 - 10, y, fs, c.dim, Align.End, 500)
-            val th = if (rh >= 30) 6f else 5f
+            // In dots and pixels a degree is worth at least one mark, or different days would draw the same bar.
+            val th = (if (rh >= 30) 6f else 5f).let { if (grainy) min(it, (b1 - b0) / (span.toFloat() + 1) * MARK).coerceAtLeast(2.2f) else it }
             range(RectF(b0, y - th / 2, b1, y + th / 2), f(dp.lo), f(dp.hi), if (today && !quiet) f(wx.temp) else null)
         } else if (r.width() >= dayW + numW * 2 + 6) textMid(deg(dp.lo), r.right - numW - 6, y, fs, c.dim, Align.End, 500)
     }

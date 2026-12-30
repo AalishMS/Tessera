@@ -2,18 +2,20 @@ package com.aalish.tessera.core.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.aalish.tessera.core.model.Backdrop
 import com.aalish.tessera.core.model.ConfigFormat
 import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.WidgetConfig
 import com.aalish.tessera.widgets.Registry
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
-import java.util.UUID
 
 @Serializable
 data class Place(val name: String, val lat: Double, val lon: Double, val auto: Boolean = false)
@@ -35,14 +37,29 @@ class Store private constructor(ctx: Context) {
 
     // Placed widgets
     fun config(id: Int): WidgetConfig? = p.getString("cfg:$id", null)?.let { runCatching { json.decodeFromString(ConfigFormat, it) }.getOrNull() }?.let { c ->
-        // A design that no longer exists turns into the widget's first one.
+        // A design that no longer exists turns into the one that took its place, or else into the widget's first one.
         val styles = Registry.find(c.kind)?.styles.orEmpty()
-        if (styles.isEmpty() || styles.any { it.id == c.style }) c else c.copy(style = styles.first().id)
+        when {
+            styles.isEmpty() || styles.any { it.id == c.style } -> c
+            c.kind == "air" && c.style == "bento" -> c.copy(style = "grid")
+            // Loose lettering became a sign, which needs a panel.
+            c.kind == "words" && c.backdrop == Backdrop.Clear -> c.copy(style = styles.first().id, backdrop = Backdrop.Black)
+            else -> c.copy(style = styles.first().id)
+        }
     }
     fun setConfig(id: Int, c: WidgetConfig) {
         // Dates left at their default are pinned now, or "42 days to go" would stay 42 forever.
         val dates = Registry.find(c.kind)?.options.orEmpty().filterIsInstance<OptionSpec.Date>().filter { it.key !in c.options }.associate { it.key to it.default }
         edit { putString("cfg:$id", json.encodeToString(ConfigFormat, if (dates.isEmpty()) c else c.copy(options = c.options + dates))) }
+    }
+    /**
+     * Deletes imported photos that nothing saved mentions any more. Files younger than a day stay, because they may belong
+     * to an edit that is still open.
+     */
+    fun sweepPhotos(ctx: Context) {
+        val saved = p.all.values.joinToString("\n")
+        val old = System.currentTimeMillis() - 86_400_000
+        File(ctx.filesDir, "photos").listFiles()?.forEach { if (it.name !in saved && it.lastModified() < old) it.delete() }
     }
     fun forget(id: Int) = edit { remove("cfg:$id"); remove("st:$id"); remove("pace:$id") }
     fun moveWidget(from: Int, to: Int) {

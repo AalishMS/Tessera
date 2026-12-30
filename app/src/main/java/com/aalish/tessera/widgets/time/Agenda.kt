@@ -15,7 +15,6 @@ import com.aalish.tessera.core.model.StyleSpec
 import com.aalish.tessera.core.model.WidgetSpec
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 import kotlin.math.min
@@ -44,9 +43,8 @@ private fun Scene.upcoming(): List<Ev>? {
     val allDay = cfg.flag("allday", true)
     return cal.mapNotNull { e ->
         if (e.allDay) {
-            // All-day events are stored at midnight UTC, whatever the phone's zone.
-            val first = Instant.ofEpochMilli(e.begin).atZone(ZoneOffset.UTC).toLocalDate()
-            val last = Instant.ofEpochMilli(maxOf(e.end - 1, e.begin)).atZone(ZoneOffset.UTC).toLocalDate()
+            val first = Instant.ofEpochMilli(e.begin).atZone(zone).toLocalDate()
+            val last = Instant.ofEpochMilli(maxOf(e.end - 1, e.begin)).atZone(zone).toLocalDate()
             if (!allDay || last < today) return@mapNotNull null
             val day = maxOf(first, today)
             Ev(e, day, day.atStartOfDay(zone), last.plusDays(1).atStartOfDay(zone))
@@ -183,12 +181,15 @@ private fun Scene.rowsIn(r: RectF, events: List<Ev>, lead: Ev?) {
 private fun Scene.rows(events: List<Ev>, lead: Ev?, lw: Float): List<Row> {
     val out = ArrayList<Row>()
     var day: LocalDate? = d.today
+    // One size for every title, small enough for all that can be shown whole.
+    val room = lw - if (lead == null || grainy) GUTTER else 12f
+    val ts = events.filter { it !== lead }.map { v -> whole(v.e.title, 14f, room - if (lead == null) measure(startOf(v), 12.5f) + 9 else 0f, 500) }.filter { it > 12f }.minOrNull() ?: 13f
     for (v in events) {
         if (v.day != day) {
             day = v.day
             out += dayRow(v.day)
         }
-        out += when { lead == null -> slimRow(v); v === lead -> leadRow(v, lw); else -> plainRow(v) }
+        out += when { lead == null -> slimRow(v, ts); v === lead -> leadRow(v, lw); else -> plainRow(v, ts) }
     }
     return out
 }
@@ -234,25 +235,25 @@ private fun Scene.leadRow(v: Ev, lw: Float): Row {
     }
 }
 
-private fun Scene.plainRow(v: Ev): Row = Row(38f, open(v)) {
+private fun Scene.plainRow(v: Ev, ts: Float): Row = Row(38f, open(v)) {
     // A thin bar needs less of a gutter than a mark, and narrow widgets need the room.
     val x = if (grainy) GUTTER else 11f
     if (grainy) spot(4f, 15.5f - digitH(14f, 500, Voice.Label) / 2, 5f, tint(v, false)) else rect(RectF(1f, 3.5f, 4.5f, h - 3.5f), v.e.color, 2f)
-    text(v.e.title, x, 15.5f, whole(v.e.title, 14f, w - x - 1, 500), c.text, weight = 500, maxW = w - x)
+    text(v.e.title, x, 15.5f, ts, c.text, weight = 500, maxW = w - x)
     meta(v, x, 32.5f, 12.5f, w)
 }
 
+private fun Scene.startOf(v: Ev) = if (v.e.allDay) "All day" else clockAt(v.start)
+
 /** One line: mark, title, start time. */
-private fun Scene.slimRow(v: Ev): Row {
-    val at = if (v.e.allDay) "All day" else clockAt(v.start)
+private fun Scene.slimRow(v: Ev, ts: Float): Row {
+    val at = startOf(v)
     return Row(24f, open(v)) {
         spot(4f, h / 2, if (grainy) 5f else 7f, tint(v, false))
         val room = w - GUTTER
         val beside = room - measure(at, 12.5f) - 8
-        val small = whole(v.e.title, 14f, beside - 1, 500)
         // A title that would be cut takes the place of the time.
-        val both = measure(v.e.title, small, 500) <= beside
-        val ts = if (both) small else whole(v.e.title, 14f, room, 500)
+        val both = measure(v.e.title, ts, 500) <= beside
         val tw = if (both) textMid(at, optical(w, 12.5f, Align.End, 500, Voice.Label), h / 2, 12.5f, c.dim, Align.End, 500) + 8 else 0f
         textMid(v.e.title, GUTTER, h / 2, ts, c.text, weight = 500, maxW = room - tw)
     }
@@ -324,12 +325,22 @@ private fun Scene.cell(v: Ev) {
     val cap = digitH(us, 500, Voice.Label)
     val label = small.isNotEmpty() && a.height() >= 50
     val size = fitInk(big, a.width(), a.height() - if (label) cap + 9 else 9f)
-    // The number, then its unit, with the mark on the same line.
-    text(big, a.left, if (label) a.top + digitH(size, 700) else a.bottom, size, c.text, Align.Start, 700, Voice.Display)
+    val dh = digitH(size, 700)
     val k = spotSize(size).coerceAtMost(8f)
-    val inset = if (s < 100) 3f else 0f
-    if (label) text(small, a.left + inset, a.bottom, us, c.dim, weight = 500)
-    spot(a.right - k / 2 - inset, if (label) a.bottom - cap / 2 else a.top + k / 2, k, tint(v, true))
+    if (!label) {
+        text(big, a.left, a.bottom, size, c.text, Align.Start, 700, Voice.Display)
+        spot(a.right - k / 2, a.top + k / 2, k, tint(v, true))
+    } else {
+        // The number over its unit, then the hour it starts if there is height for it, all in the middle as one block.
+        val at = clockAt(v.start).takeIf { !v.e.allDay && a.height() >= dh + cap * 2 + 18 && measure(it, us) <= a.width() }
+        val tw = measure(small, us, 500)
+        val top = cy - (dh + cap + 9 + if (at != null) cap + 9 else 0f) / 2
+        text(big, optical(cx, size, Align.Center), top + dh, size, c.text, Align.Center, 700, Voice.Display)
+        val l = cx - (k + 5 + tw) / 2
+        spot(l + k / 2, top + dh + 9 + cap / 2, k, tint(v, true))
+        text(small, l + k + 5, top + dh + 9 + cap, us, if (at != null) c.text else c.dim, weight = 500)
+        if (at != null) text(at, cx, top + dh + 18 + cap * 2, us, c.dim, Align.Center)
+    }
     whole(open(v))
 }
 

@@ -77,7 +77,8 @@ private fun numberVoice(size: Float) = if (size < 20f) Voice.Label else Voice.Di
 private fun Scene.percent(x: Float, base: Float, p: Period, size: Float, color: Int = c.text, align: Align = Align.Start, draw: Boolean = true): Float {
     val num = "${p.percent}"
     val v = numberVoice(size)
-    val sign = max(size * 0.5f, 11f)
+    // Cells only spell a sign out when it is about as large as the digits.
+    val sign = if (grainy) max(size * 0.5f, min(size, 18f)) else max(size * 0.5f, 11f)
     // A grid digit already brings an empty column with it.
     val gap = if (cellAt(size) > 0f) 0f else size * 0.03f
     val nw = measure(num, size, 700, v)

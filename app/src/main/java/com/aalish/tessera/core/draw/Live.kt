@@ -15,7 +15,7 @@ enum class Voice {
 }
 
 /** Looping overlays that play on the home screen without waking the app. */
-enum class Anim { Equalizer, Pulse, Rays, Rain, Snow }
+enum class Anim { Equalizer, Pulse }
 
 /** Native pieces the launcher runs by itself, collected while a face draws. All coordinates are pixels. */
 class LiveSink {

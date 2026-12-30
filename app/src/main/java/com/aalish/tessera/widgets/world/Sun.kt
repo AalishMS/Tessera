@@ -2,7 +2,7 @@ package com.aalish.tessera.widgets.world
 
 import android.graphics.Path
 import android.graphics.RectF
-import com.aalish.tessera.core.color.alpha
+import com.aalish.tessera.core.data.Sky
 import com.aalish.tessera.core.data.WeatherInfo
 import com.aalish.tessera.core.draw.Align
 import com.aalish.tessera.core.draw.Scene
@@ -28,7 +28,7 @@ val sunSpec = WidgetSpec(
     id = "sun", name = "Sun", category = Category.Weather,
     blurb = "The sun's path today, and how long until it rises or sets.",
     cols = 4, rows = 2,
-    styles = listOf(StyleSpec("arc", "Path"), StyleSpec("times", "Times")),
+    styles = listOf(StyleSpec("arc", "Path")),
     needs = setOf(Need.Weather), refresh = Refresh.Quarter,
 ) {
     val wx = d.weather
@@ -41,7 +41,6 @@ val sunSpec = WidgetSpec(
         w < 110 && h < 150 -> sunSmall(sun)
         w < 110 -> sunTower(sun)
         h < 112 -> sunRow(sun)
-        style == "times" -> sunTimes(sun)
         else -> sunArcCard(sun, a)
     }
 }
@@ -73,30 +72,8 @@ internal fun Scene.sunNow(wx: WeatherInfo): SunNow? {
     return SunNow(at(sr, wx.zone), at(ss, wx.zone), isDay, t.coerceIn(0f, 1f), isDay, at(next, wx.zone), ((next - now) / 60_000L).toInt(), ((ss - sr) / 60_000L).toInt())
 }
 
-/** The sun keeps its own colour in the smooth look; on a grid it is the one thing that pops. */
-private val Scene.sunColor get() = if (grainy) c.pop else if (lightBehind) 0xFFFF9F0A.toInt() else 0xFFFFC233.toInt()
-
-/** "6:12" with a small "am" after it when the clock is 12-hour. Returns the width. [x] is the start, or the end when [end]. */
-private fun Scene.bigTime(t: ZonedDateTime, x: Float, base: Float, size: Float, color: Int, end: Boolean = false, weight: Int = 600): Float {
-    val main = if (d.use24h) format("HH:mm", t) else format("h:mm", t)
-    val suffix = if (d.use24h) "" else format("a", t).lowercase()
-    val ss = (size * 0.42f).coerceAtLeast(11f)
-    val mw = measure(main, size, weight, show(size))
-    val sw = if (suffix.isEmpty()) 0f else measure(suffix, ss, 600) + size * 0.08f
-    val l = if (end) x - mw - sw else x
-    text(main, l, base, size, color, weight = weight, voice = show(size))
-    if (suffix.isNotEmpty()) text(suffix, l + mw + size * 0.08f, base, ss, color.alpha(0.8f), weight = 600)
-    return mw + sw
-}
-
-private fun Scene.fitBigTime(maxW: Float, maxH: Float, weight: Int = 600): Float {
-    var size = fit(if (d.use24h) "20:08" else "10:08", maxW, maxH, weight)
-    if (!d.use24h) repeat(3) {
-        val total = measure("10:08", size, weight, show(size)) + measure("pm", (size * 0.42f).coerceAtLeast(11f), 600) + size * 0.08f
-        if (total > maxW) size *= maxW / total
-    }
-    return size
-}
+/** The sun keeps its own colour, except in dots or where the user picked one: there it is the one thing that pops. */
+private val Scene.sunColor get() = if (grainy) skyPop() else if (lightBehind) 0xFFFF9F0A.toInt() else 0xFFFFC233.toInt()
 
 /** Arrow and time, e.g. the sunrise under the left foot of the arc. */
 private fun Scene.footTime(up: Boolean, t: ZonedDateTime, x: Float, base: Float, end: Boolean, color: Int = c.dim, arrow: Boolean = true) {
@@ -154,7 +131,7 @@ private fun Scene.sunPath(sun: SunNow, r: RectF, stroke: Float = 3f, share: Floa
             val from = if (i > 0) row[i - 1] else row[i]
             val on = j == row[i] || (j > min(from, row[i]) && j < max(from, row[i]))
             when {
-                inside -> c.pop
+                inside -> sunColor
                 near -> 0
                 on && !up(hourOf(i)) -> c.faint
                 on -> if (hourOf(i) <= now) c.text else c.dim
@@ -214,55 +191,8 @@ private fun Scene.sunArcCard(sun: SunNow, a: RectF) {
     }
 }
 
-// ---- times -------------------------------------------------------------------------------------------------------
-
-/** How much of the daylight is used up. */
 /** How far through the daylight we are. At night the sun waits at the end it set at, or the end it will rise from. */
 private fun Scene.dayShare(sun: SunNow) = if (sun.isDay) sun.t.coerceAtLeast(0.01f) else if (d.now.isAfter(sun.set)) 1f else 0.01f
-
-private fun Scene.dayBar(sun: SunNow, r: RectF) {
-    val f = dayShare(sun)
-    meter(r, f, if (sun.isDay) c.text else c.track, tip = c.pop)
-    if (!grainy) circle(lerp(r.left, r.right, f).coerceIn(r.left + r.height(), r.right - r.height()), r.centerY(), r.height() / 2 + 3, if (sun.isDay) sunColor else c.dim)
-}
-
-private fun Scene.sunTimes(sun: SunNow) {
-    val a = box
-    val foot = a.height() >= 110
-    val footH = if (foot) 42f else 0f
-    fun color(i: Int) = if ((i == 1) == sun.nextIsSet) c.text else c.dim
-    val left = "${sun.nextName} in ${span(sun.minsToNext)}"
-    if (wideCard(a)) {
-        val colW = a.width() / 2 - 12
-        val size = fitBigTime(colW, min(a.height() * 0.34f, 60f))
-        val dh = digitH(size, 600)
-        val base = a.top + (a.height() - footH) / 2 + dh / 2 + 9
-        for (i in 0..1) {
-            val x = if (i == 0) a.left else a.left + a.width() / 2 + 12
-            text(if (i == 0) "Sunrise" else "Sunset", x, base - dh - 12, 13.5f, c.dim, weight = 500)
-            bigTime(if (i == 0) sun.rise else sun.set, x - if (grainy) 0f else size * 0.03f, base, size, color(i))
-        }
-        if (foot) {
-            dayBar(sun, RectF(a.left, a.bottom - 28, a.right, a.bottom - 22))
-            val used = text(left, a.left, a.bottom, 12.5f, c.dim, maxW = a.width())
-            val light = "${span(sun.dayMins)} of daylight"
-            if (used + measure(light, 12.5f) + 14 <= a.width()) text(light, a.right, a.bottom, 12.5f, c.dim, Align.End)
-        }
-        return
-    }
-    val rows = (a.height() - footH) / 2
-    val size = fitBigTime(a.width(), min(rows * 0.48f, 40f))
-    val dh = digitH(size, 600)
-    for (i in 0..1) {
-        val top = a.top + rows * i
-        text(if (i == 0) "Sunrise" else "Sunset", a.left, top + 10, 13f, c.dim, weight = 500)
-        bigTime(if (i == 0) sun.rise else sun.set, a.left - if (grainy) 0f else size * 0.03f, top + 18 + dh, size, color(i))
-    }
-    if (foot) {
-        dayBar(sun, RectF(a.left, a.bottom - 26, a.right, a.bottom - 20))
-        text(if (measure(left, 12.5f) <= a.width()) left else "In ${span(sun.minsToNext)}", a.left, a.bottom, 12.5f, c.dim, maxW = a.width())
-    }
-}
 
 // ---- small sizes ---------------------------------------------------------------------------------------------------
 
@@ -270,25 +200,6 @@ private fun Scene.clockText(t: ZonedDateTime) = if (d.use24h) format("HH:mm", t)
 
 private fun Scene.sunRow(sun: SunNow) {
     val a = box
-    if (style == "times") {
-        val label = a.height() >= 40
-        val bar = a.height() >= 58
-        val colW = a.width() / 2 - 8
-        val narrow = a.width() < 200
-        val size = if (narrow) fit("10:08", colW, a.height() * 0.4f, 600) else fitBigTime(colW, a.height() * 0.42f)
-        val dh = digitH(size, 600)
-        val total = dh + (if (label) 19f else 0f) + if (bar) 16f else 0f
-        val base = cy - total / 2 + (if (label) 19f else 0f) + dh
-        for (i in 0..1) {
-            val x = if (i == 0) a.left else a.centerX() + 8
-            val col = if ((i == 1) == sun.nextIsSet) c.text else c.dim
-            val t = if (i == 0) sun.rise else sun.set
-            if (label) text(if (i == 0) "Sunrise" else "Sunset", x, base - dh - 9, 12.5f, c.dim)
-            if (narrow) text(clockText(t), x, base, size, col, weight = 600, voice = show(size)) else bigTime(t, x, base, size, col)
-        }
-        if (bar) dayBar(sun, RectF(a.left, base + 11, a.right, base + 16))
-        return
-    }
     if (a.width() < 240) {
         // The path, and under it the one time that matters.
         val fs = 13f
@@ -311,6 +222,18 @@ private fun Scene.sunRow(sun: SunNow) {
 private fun Scene.sunSmall(sun: SunNow) {
     val a = box
     val t = clockText(sun.nextAt)
+    if (min(a.width(), a.height()) < 70) {
+        // Too small for a path: the sun, and an arrow that says whether it comes or goes.
+        val fs = snug("10:08", a.width() - 11, 15f, 600)
+        val k = min(a.width(), a.height() - 21).coerceAtLeast(12f)
+        val top = cy - (k + 19) / 2
+        sky(Sky.Clear, true, cx, top + k / 2, k)
+        val tw = measure(t, fs, 600)
+        val l = cx - (tw + 11) / 2
+        icon(if (sun.nextIsSet) "arrow_downward" else "arrow_upward", l + 4, top + k + 19 - digitH(fs, 600, Voice.Label) / 2, 12f, c.dim)
+        text(t, l + 11, top + k + 19, fs, weight = 600)
+        return
+    }
     val size = fit(t, a.width(), a.height() * 0.28f, 600)
     val dh = digitH(size, 600)
     val ph = min(a.height() - dh - 9, a.width() * 0.8f)

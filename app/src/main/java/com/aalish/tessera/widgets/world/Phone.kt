@@ -13,6 +13,7 @@ import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.StyleSpec
 import com.aalish.tessera.core.model.WidgetSpec
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -23,7 +24,7 @@ val phoneSpec = WidgetSpec(
     id = "phone", name = "Phone", category = Category.Phone,
     blurb = "Storage, memory, battery, network and uptime in one glance.",
     cols = 4, rows = 2,
-    styles = listOf(StyleSpec("monitor", "Monitor"), StyleSpec("list", "List")),
+    styles = listOf(StyleSpec("monitor", "Monitor")),
     options = listOf(OptionSpec.Choice("metric", "Main reading", PHONE_METRICS, "storage")),
     needs = setOf(Need.Device, Need.Battery), refresh = Refresh.Quarter,
 ) {
@@ -37,10 +38,8 @@ val phoneSpec = WidgetSpec(
     val gauges = stats.filter { it.frac != null }.sortedByDescending { it === chosen }
     val a = box
     when {
-        w < 110 || (h < 112 && w < 190 && style != "list") -> { phoneSingle(chosen, a); tapAll(chosen.action) }
-        h < 112 && style == "list" -> phoneLines(gauges, a)
+        w < 110 || (h < 112 && w < 190) -> { phoneSingle(chosen, a); tapAll(chosen.action) }
         h < 112 -> phoneRow(gauges, a)
-        style == "list" -> phoneList(dev, stats, gauges)
         a.width() >= 220 -> phoneTanks(stats, gauges, a)
         else -> phoneStack(stats, gauges, a)
     }
@@ -122,34 +121,36 @@ private fun Scene.phoneSingle(st: Stat, a: RectF) {
     if (!textual) gauge(st, RectF(a.left, a.bottom - 6, a.right, a.bottom), true)
 }
 
-/** Name, number and a board of marks that fills like a tank. In the smooth look the tank is a stack of bars, or a row of them when it is low and wide. */
-private fun Scene.tank(st: Stat, r: RectF, main: Boolean, numberH: Float = 30f) {
+/** Name, a number as large as the column allows, and under it a few rows of marks (or slim blocks) that fill from the left. */
+private fun Scene.tank(st: Stat, r: RectF, main: Boolean, tall: Float = tankNumber(st, r)) {
     text(st.label, r.left, r.top + 11, 12.5f, c.dim, weight = 600, maxW = r.width())
-    val base = r.top + 20 + numberH
-    reading(st, r.left, base, r.width(), numberH)
-    val b = RectF(r.left, base + 12, r.right, r.bottom)
-    if (grainy) board(b, st.frac ?: 0f, pitch, st.tone, if (main) tipOf(st.tone) else st.tone, up = true)
+    // The marks take what the number leaves, up to nearly half of the height.
+    val deep = min(r.height() - 22 - tall - 12, max(if (grainy) pitch * 6 else 32f, r.height() * 0.46f))
+    val b = RectF(r.left, r.bottom - deep, r.right, r.bottom)
+    reading(st, r.left, b.top - 12, r.width(), tall + 0.3f)
+    if (grainy) board(b, st.frac ?: 0f, pitch, st.tone, if (main) tipOf(st.tone) else st.tone)
     else {
-        val across = b.width() > b.height() * 2.5f
-        val n = ((if (across) b.width() else b.height()) / 9f).toInt().coerceIn(3, 20)
-        val step = ((if (across) b.width() else b.height()) + 4f) / n
+        val n = (b.width() / 7f).toInt().coerceIn(12, 30)
+        val step = (b.width() + 3f) / n
         val on = lights(n, st.frac ?: 0f)
-        for (i in 0 until n) {
-            val at = i * step
-            val slab = if (across) RectF(b.left + at, b.top, b.left + at + step - 4f, b.bottom) else RectF(b.left, b.bottom - at - step + 4f, b.right, b.bottom - at)
-            rect(slab, if (i < on) st.tone else c.track, 2.5f)
-        }
+        for (i in 0 until n) rect(RectF(b.left + i * step, b.top, b.left + (i + 1) * step - 3f, b.bottom), if (i < on) st.tone else c.track, 2f)
     }
     tap(r, st.action)
 }
+
+/** Height of the number in a tank: as large as the column allows, with at least three rows of marks under it. */
+private fun Scene.tankNumber(st: Stat, r: RectF) =
+    digitH(fitValueUnit(st.value, st.unit, r.width(), (r.height() - 34 - if (grainy) pitch * 3.4f else 18f).coerceIn(12f, 60f), 600, 0.42f), 600)
 
 /** Three tanks side by side over a line with the network and the uptime. */
 private fun Scene.phoneTanks(stats: List<Stat>, gauges: List<Stat>, a: RectF) {
     val gap = if (a.width() >= 280) 20f else 14f
     val cw = (a.width() - gap * (gauges.size - 1)) / gauges.size
     val foot = if (a.height() >= 128) 25f else 0f
-    val nh = if (a.height() >= 240) 40f else 28f
-    gauges.forEachIndexed { i, st -> (a.left + i * (cw + gap)).let { tank(st, RectF(it, a.top, it + cw, a.bottom - foot), i == 0, nh) } }
+    val cells = List(gauges.size) { i -> (a.left + i * (cw + gap)).let { RectF(it, a.top, it + cw, a.bottom - foot) } }
+    // Side by side the three numbers are one size, set by the longest.
+    val tall = gauges.indices.minOf { tankNumber(gauges[it], cells[it]) }
+    gauges.forEachIndexed { i, st -> tank(st, cells[i], i == 0, tall) }
     if (foot > 0) phoneFoot(a, stats)
 }
 
@@ -157,7 +158,7 @@ private fun Scene.phoneTanks(stats: List<Stat>, gauges: List<Stat>, a: RectF) {
 private fun Scene.phoneStack(stats: List<Stat>, gauges: List<Stat>, a: RectF) {
     val foot = if (a.height() >= 230) 26f else 0f
     val low = 48f
-    tank(gauges[0], RectF(a.left, a.top, a.right, a.bottom - foot - low - 16), true, if (a.height() >= 230) 44f else 30f)
+    tank(gauges[0], RectF(a.left, a.top, a.right, a.bottom - foot - low - 16), true)
     val gap = 16f
     val rest = gauges.drop(1)
     val cw = (a.width() - gap * (rest.size - 1)) / rest.size.coerceAtLeast(1)
@@ -188,23 +189,6 @@ private fun Scene.phoneRow(gauges: List<Stat>, a: RectF) {
     }
 }
 
-/** One row high: a line per reading, the way a terminal shows them. */
-private fun Scene.phoneLines(gauges: List<Stat>, a: RectF) {
-    val n = min(gauges.size, (a.height() / 19f).toInt().coerceAtLeast(1))
-    val rh = a.height() / n
-    val names = a.width() >= 200
-    fun value(st: Stat) = if (a.width() >= 280) "${st.value} ${st.sub}".takeIf { st.sub.startsWith("of") } ?: "${st.value}${st.unit}" else if (st.unit == "%") "${st.value}%" else "${st.value} ${st.unit}"
-    val lw = if (names) gauges.take(n).maxOf { measure(it.label, 13f, 500) } + 12 else 26f
-    val vw = gauges.take(n).maxOf { measure(value(it), 13f, 600) } + 12
-    gauges.take(n).forEachIndexed { i, st ->
-        val y = a.top + rh * (i + 0.5f)
-        if (names) textMid(st.label, a.left, y, 13f, c.dim, weight = 500) else icon(st.icon, a.left + 8, y, 16f, c.dim, true)
-        textMid(value(st), a.right, y, 13f, align = Align.End, weight = 600)
-        gauge(st, RectF(a.left + lw, y - 3, a.right - vw, y + 3), i == 0)
-        tap(RectF(0f, y - rh / 2, w, y + rh / 2), st.action)
-    }
-}
-
 /** Network on the left and uptime on the right; uptime gives way when both do not fit. */
 private fun Scene.phoneFoot(a: RectF, stats: List<Stat>) {
     val network = stats.first { it.id == "network" }
@@ -213,33 +197,4 @@ private fun Scene.phoneFoot(a: RectF, stats: List<Stat>) {
     icon(network.icon, a.left + 8, a.bottom - 4.5f, 16f, c.dim, true)
     text(network.value, a.left + 21, a.bottom, 12.5f, c.dim, weight = 500, maxW = a.width() - 21)
     if (both) text(up, a.right, a.bottom, 12.5f, c.dim, Align.End)
-}
-
-// ---- list -----------------------------------------------------------------------------------------------------------
-
-private fun Scene.phoneList(dev: DeviceInfo, stats: List<Stat>, gauges: List<Stat>) {
-    val a = box
-    val head = a.height() >= 150
-    val foot = a.height() >= 128
-    var top = a.top
-    if (head) {
-        val os = "Android ${dev.android}"
-        val ow = if (a.width() >= 170) text(os, a.right, a.top + 13, 12.5f, c.dim, Align.End) else 0f
-        text(dev.model.ifBlank { "This phone" }, a.left, a.top + 13, 18f, weight = 600, voice = show(18f), maxW = a.width() - ow - 10)
-        top += 24
-    }
-    val bottom = a.bottom - if (foot) 22f else 0f
-    val rh = min((bottom - top) / gauges.size, 56f)
-    val y0 = top + ((bottom - top) - rh * gauges.size) / 2
-    gauges.forEachIndexed { i, st ->
-        val t = y0 + rh * i
-        // Text and bar as one block in the middle of its row.
-        val base = t + rh / 2 + 1
-        text(st.label, a.left, base, 13f, c.dim, weight = 500)
-        val v = if (st.id == "battery") "${st.value}%" else if (a.width() >= 170) "${st.value} ${st.sub}" else "${st.value} ${st.unit}"
-        text(v, a.right, base, 13f, c.text, Align.End, 600, maxW = a.width() * 0.66f)
-        gauge(st, RectF(a.left, base + 7, a.right, base + 13), i == 0)
-        tap(RectF(0f, t, w, t + rh), st.action)
-    }
-    if (foot) phoneFoot(a, stats)
 }

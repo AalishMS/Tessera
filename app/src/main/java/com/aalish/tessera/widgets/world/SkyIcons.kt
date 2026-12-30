@@ -1,15 +1,18 @@
 package com.aalish.tessera.widgets.world
 
+import android.graphics.Color.WHITE
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import com.aalish.tessera.core.color.mix
 import com.aalish.tessera.core.data.Sky
 import com.aalish.tessera.core.draw.SKY_LARGE
 import com.aalish.tessera.core.draw.SKY_SMALL
 import com.aalish.tessera.core.draw.Scene
 import com.aalish.tessera.core.draw.Sprite
 import com.aalish.tessera.core.draw.drawSprite
+import com.aalish.tessera.core.model.WidgetConfig
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.max
@@ -24,13 +27,13 @@ import kotlin.math.max
  * [size] is the side of the square the icon sits in, centred on [cx],[cy]. [onLight] overrides the guess about
  * what is behind the icon, for faces that paint their own backdrop.
  *
- * In dots and pixels it is a hand-made sprite in the text colour. [pop] colours its sun, moon, bolt or one drop: keep the
- * default for a single big sky, and pass c.text (or c.dim) where several skies stand in a row.
+ * In dots and pixels it is a hand-made sprite in the text colour. [pop] colours its sun, moon, bolt or one drop: leave it
+ * out for a single big sky ([skyPop]), and pass c.text (or c.dim) where something else on the widget pops.
  */
-fun Scene.sky(sky: Sky, day: Boolean, cx: Float, cy: Float, size: Float, mono: Boolean = false, onLight: Boolean? = null, pop: Int = c.pop) {
+fun Scene.sky(sky: Sky, day: Boolean, cx: Float, cy: Float, size: Float, mono: Boolean = false, onLight: Boolean? = null, pop: Int? = null) {
     if (size <= 0f) return
     if (grainy) {
-        sprite(art(sky, day, size >= 44f), cx, cy, size * 0.96f, pop = pop)
+        sprite(inked(art(sky, day, size >= 44f)), cx, cy, size * 0.96f, pop = pop ?: skyPop(sky), inside = cloudInside)
         return
     }
     val n = canvas.save()
@@ -41,6 +44,30 @@ fun Scene.sky(sky: Sky, day: Boolean, cx: Float, cy: Float, size: Float, mono: B
     } finally {
         canvas.restoreToCount(n)
     }
+}
+
+private val WET = setOf(Sky.Drizzle, Sky.Rain, Sky.HeavyRain, Sky.Sleet, Sky.Snow)
+
+/**
+ * What pops in a sky. The automatic contrast colour could make the sun teal, so there pixel art gets a yellow sun and blue
+ * rain. A colour the user picked always wins.
+ */
+internal fun Scene.skyPop(sky: Sky = Sky.Clear): Int = when {
+    !blocky || cfg.pop != WidgetConfig.POP_CONTRAST -> c.pop
+    sky in WET -> rgb(if (lightBehind) 0xFF2F7DE6 else 0xFF57A8FF)
+    else -> rgb(if (lightBehind) 0xFFFF9F0A else 0xFFFFC233)
+}
+
+/** On paper a cloud is an outline with a light body; filled with ink it would look like a rock. */
+private val Scene.cloudInside get() = if (!lightBehind) c.text else if (blocky) WHITE else mix(c.text, c.bg, 0.72f)
+
+private val outlined = ConcurrentHashMap<Sprite, Sprite>()
+
+private fun Scene.inked(s: Sprite): Sprite = if (!lightBehind) s else outlined.getOrPut(s) {
+    fun cloud(i: Int, j: Int) = (s.rows.getOrNull(j)?.getOrNull(i) ?: '.').let { it == '#' || it == '+' }
+    Sprite(*s.rows.mapIndexed { j, r ->
+        String(CharArray(r.length) { i -> if (r[i] == '#' && cloud(i - 1, j) && cloud(i + 1, j) && cloud(i, j - 1) && cloud(i, j + 1)) 'w' else r[i] })
+    }.toTypedArray())
 }
 
 private val lit = ConcurrentHashMap<Sprite, Sprite>()
@@ -72,9 +99,19 @@ private fun art(sky: Sky, day: Boolean, large: Boolean): Sprite {
     }
 }
 
-/** One of several skies in a row: its sun stays quiet, because something else on the widget pops. */
+/**
+ * The loud part of one of several skies in a row. It stays quiet, because something else on the widget pops; only natural
+ * colours in pixel art may show. A dim bolt under a cloud would read as a whirlwind.
+ */
+internal fun Scene.quietPop(sky: Sky): Int = when {
+    skyPop(sky) != c.pop && cfg.opt("icons", "color") != "mono" -> skyPop(sky)
+    // Dimmed on paper, a sun would run into the grey body of the cloud.
+    sky == Sky.Thunder || (dotted && lightBehind) -> c.text
+    else -> c.dim
+}
+
 internal fun Scene.skyQuiet(sky: Sky, day: Boolean, x: Float, y: Float, size: Float) =
-    sky(sky, day, x, y, size, mono = cfg.opt("icons", "color") == "mono", pop = c.dim)
+    sky(sky, day, x, y, size, mono = cfg.opt("icons", "color") == "mono", pop = quietPop(sky))
 
 private val trimmed = ConcurrentHashMap<Sprite, Sprite>()
 
@@ -90,8 +127,8 @@ internal fun skySprite(sky: Sky, day: Boolean, large: Boolean): Sprite {
 }
 
 /** [s] with its top left corner at [x],[y] and cells of exactly [cell]. */
-internal fun Scene.spriteAt(s: Sprite, x: Float, y: Float, cell: Float, pop: Int = c.pop) =
-    drawSprite(s, RectF(x, y, x + s.w * cell + 0.01f, y + s.h * cell + 0.01f), c.text, c.dim, pop, dotted)
+internal fun Scene.spriteAt(s: Sprite, x: Float, y: Float, cell: Float, pop: Int) =
+    drawSprite(inked(s), RectF(x, y, x + s.w * cell + 0.01f, y + s.h * cell + 0.01f), c.text, c.dim, pop, dotted, cloudInside)
 
 private fun rgb(v: Long) = v.toInt()
 

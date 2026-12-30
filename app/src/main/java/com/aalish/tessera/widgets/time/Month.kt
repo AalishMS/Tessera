@@ -14,7 +14,6 @@ import com.aalish.tessera.core.model.WidgetSpec
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
@@ -28,7 +27,7 @@ val monthSpec = WidgetSpec(
     id = "month", name = "Month", category = Category.Calendar,
     blurb = "The month on one tile: the days behind you, today, and the days that have plans.",
     cols = 3, rows = 3,
-    styles = listOf(StyleSpec("dots", "Dots"), StyleSpec("grid", "Classic"), StyleSpec("hero", "Today first")),
+    styles = listOf(StyleSpec("dots", "Dots"), StyleSpec("grid", "Classic")),
     options = listOf(
         OptionSpec.Toggle("events", "Mark days with plans", true),
         OptionSpec.Toggle("weeks", "Week numbers", false),
@@ -44,18 +43,6 @@ val monthSpec = WidgetSpec(
         w < 76 || h < 60 || (s < 84 && w < h * 1.3f) -> dateMini()
         h < 150 && w >= 180 -> weekStrip()
         w < 150 || h < 150 -> miniMonth()
-        style == "hero" -> {
-            if (w > h * 1.3f && w >= 300) {
-                // Today at the left, the month beside it.
-                val lw = a.width() * 0.38f
-                todayBlock(RectF(a.left, a.top, a.left + lw, a.bottom), stacked = true)
-                monthGrid(RectF(a.left + lw + 14, a.top, a.right, a.bottom))
-            } else {
-                val hb = (h * 0.24f).coerceIn(44f, 92f)
-                todayBlock(RectF(a.left, a.top, a.right, a.top + hb), stacked = false)
-                monthGrid(RectF(a.left, a.top + hb + 10, a.right, a.bottom + pad * 0.3f))
-            }
-        }
         wide && w >= 300 -> {
             // A month stretched to this width falls apart, so the words stand beside it.
             val gw = min(a.width() * 0.62f, a.height() * 1.3f)
@@ -79,8 +66,7 @@ private fun Scene.eventDays(): Map<LocalDate, Int> {
     if (!cfg.flag("events", true)) return emptyMap()
     val out = HashMap<LocalDate, Int>()
     for (e in d.calendar ?: return emptyMap()) {
-        // All-day events are stored at midnight UTC, whatever the phone's zone.
-        val day = Instant.ofEpochMilli(e.begin).atZone(if (e.allDay) ZoneOffset.UTC else d.now.zone).toLocalDate()
+        val day = Instant.ofEpochMilli(e.begin).atZone(d.now.zone).toLocalDate()
         if (day !in out) out[day] = e.color
     }
     return out
@@ -218,7 +204,8 @@ private fun Scene.monthGrid(r: RectF) {
     val notes = spare >= 46
     val top = r.top + head + if (notes) 2f else spare / 2
     if (notes) todayNotes(RectF(r.left, top + ch * rows + 12, r.right, r.bottom - 4))
-    val fs = min(cw * 0.5f, ch * 0.56f).coerceIn(11f, 17f)
+    // Dots are thin, so there the numbers get the room.
+    val fs = (if (dotted) min(cw * 0.6f, ch * 0.62f) else min(cw * 0.5f, ch * 0.56f)).coerceIn(11f, if (dotted) 20f else 17f)
     fun mid(x: Float, size: Float) = optical(x, size, Align.Center, 500, Voice.Label)
     for (i in 0 until 7) {
         val (ch0, now) = initial(i)
@@ -236,7 +223,7 @@ private fun Scene.monthGrid(r: RectF) {
         val disc = (min(cw, ch) * 0.48f).coerceAtLeast(8.5f)
         if (isToday) circle(x, y, disc, c.pop)
         val ink = when { isToday -> c.onPop; day < today -> c.dim; else -> c.text }
-        textMid("${day.dayOfMonth}", mid(x, fs), y, fs, ink, Align.Center, if (isToday) 700 else 500)
+        repeat(if (dotted && isToday) 3 else 1) { textMid("${day.dayOfMonth}", mid(x, fs), y, fs, ink, Align.Center, if (isToday || dotted) 700 else 500) }
         // A mark under today's disc would touch it, and today's plans are a tap away.
         if (!isToday && ch >= fs * 1.75f) events[day]?.let { spot(x, y + min(ch * 0.46f - 2.2f, fs * 0.86f), if (grainy) 3f else 3.6f, if (grainy) c.text else it) }
         if (zones) tap(RectF(x - cw / 2, y - ch / 2, x + cw / 2, y + ch / 2), Action.CalendarAt(dayMs(day)), 10f)
@@ -248,7 +235,7 @@ private fun Scene.todayNotes(r: RectF) {
     val events = d.calendar ?: return
     val zone = d.now.zone
     val today = events.filter {
-        val day = Instant.ofEpochMilli(it.begin).atZone(if (it.allDay) ZoneOffset.UTC else zone).toLocalDate()
+        val day = Instant.ofEpochMilli(it.begin).atZone(zone).toLocalDate()
         day == d.today && (it.allDay || it.end > nowMs)
     }.sortedBy { if (it.allDay) Long.MIN_VALUE else it.begin }
     rect(RectF(r.left + 2, r.top, r.right - 2, r.top + 1), c.track, 0.5f)

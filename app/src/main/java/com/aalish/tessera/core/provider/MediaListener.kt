@@ -68,7 +68,8 @@ class MediaListener : NotificationListenerService() {
         pending = Updater.scope.launch {
             delay(220)
             val now = current(app)
-            val key = now?.let { "${it.title}|${it.artist}|${it.playing}|${it.art?.generationId}" }
+            // The cover often arrives after the title, and it is a new bitmap every time, so it counts by its colour.
+            val key = now?.let { "${it.title}|${it.artist}|${it.album}|${it.playing}|${it.durationMs}|${it.artSeed}|${it.pkg}" }
             if (key == lastKey) return@launch
             lastKey = key
             Updater.update(app) { Need.Media in it.spec.needs }

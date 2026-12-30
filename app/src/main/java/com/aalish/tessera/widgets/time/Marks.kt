@@ -63,6 +63,29 @@ internal fun Scene.paint(f: Field, big: Int = -1, color: (Int) -> Int) {
     if (!grainy && big in 0 until f.n) circle(f.x(big), f.y(big), min(f.size * 0.64f, min(f.dx, f.dy) * 0.49f), color(big))
 }
 
+/**
+ * A number that says what a small field of marks counts: left of it when [r] is long, above it otherwise. Returns the
+ * room it leaves for the marks.
+ */
+internal fun Scene.counted(r: RectF, n: String, unit: String): RectF {
+    val us = 12f
+    if (r.width() >= r.height() * 1.5f) {
+        val foot = if (r.height() >= 44) digitH(us, 500, Voice.Label) + 9 else 0f
+        val size = fitInk(n, r.width() * 0.3f, r.height() - foot)
+        val dh = digitH(size, 700)
+        val top = r.centerY() - (dh + foot) / 2
+        text(n, r.left - if (grainy) 0f else size * 0.03f, top + dh, size, c.text, weight = 700, voice = Voice.Display)
+        if (foot > 0f) text(unit, r.left, top + dh + foot, us, c.dim)
+        return RectF(r.left + max(ink(n, size), if (foot > 0f) measure(unit, us) else 0f) + 14, r.top, r.right, r.bottom)
+    }
+    val size = fitInk(n, r.width() * 0.62f, r.height() * 0.28f)
+    val dh = digitH(size, 700)
+    val nw = ink(n, size)
+    text(n, r.left - if (grainy) 0f else size * 0.03f, r.top + dh, size, c.text, weight = 700, voice = Voice.Display)
+    if (r.width() - nw - 6 >= measure(unit, us)) text(unit, r.left + nw + 6, r.top + dh, us, c.dim)
+    return RectF(r.left, r.top + dh + (r.height() * 0.12f).coerceIn(6f, 12f), r.right, r.bottom)
+}
+
 /** Spent, now, still to come: the colours every count of days uses. */
 internal fun Scene.spent(i: Int, now: Int): Int = when { i < now -> c.text; i == now -> c.pop; else -> c.track }
 

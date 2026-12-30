@@ -22,12 +22,12 @@ import kotlin.math.sin
 
 private val METRICS = listOf("uv" to "UV index", "aqi" to "Air quality", "humidity" to "Humidity", "wind" to "Wind", "pressure" to "Pressure", "feels" to "Feels like")
 
-/** One reading from the air around you, as a dial or a number, or six of them side by side. */
+/** One reading from the air around you as a dial, or six of them side by side. */
 val airSpec = WidgetSpec(
     id = "air", name = "Air", category = Category.Weather,
     blurb = "UV, air quality, humidity, wind, pressure or feels-like as one clear reading.",
     cols = 2, rows = 2,
-    styles = listOf(StyleSpec("gauge", "Gauge"), StyleSpec("number", "Number"), StyleSpec("grid", "All readings")),
+    styles = listOf(StyleSpec("gauge", "Gauge"), StyleSpec("grid", "All readings")),
     options = listOf(OptionSpec.Choice("metric", "Show", METRICS, "uv")),
     needs = setOf(Need.Weather), refresh = Refresh.Hourly,
 ) {
@@ -38,11 +38,9 @@ val airSpec = WidgetSpec(
     tapAll(Action.Page("weather"))
     val a = box
     when {
-        w < 110 && h < 150 -> airSmall(m)
-        style == "grid" && (a.width() >= 140 || a.height() >= 130 && a.width() >= 62) -> airGrid(wx, m)
-        h < 112 -> airRow(m)
+        style == "grid" && min(a.width(), a.height()) >= 44 -> airGrid(wx, m)
         w < 110 -> airSmall(m)
-        style == "number" -> airNumber(m)
+        h < 112 -> airRow(m)
         else -> airGauge(m)
     }
 }
@@ -175,33 +173,8 @@ private fun Scene.airGauge(m: Metric) {
     text(if (compass) m.level else m.label, cx, min(top + r * tall + 21, a.bottom), 13f, c.dim, Align.Center, 500, maxW = a.width())
 }
 
-// ---- number ------------------------------------------------------------------------------------------------------
-
 /** The dial laid flat. */
 private fun Scene.airScale(m: Metric, r: RectF) = meter(r, m.frac.coerceAtLeast(0.01f), scale(m), tip = c.pop)
-
-private fun Scene.airNumber(m: Metric) {
-    val a = box
-    val scale = a.height() >= 110
-    val side = a.width() >= 220
-    val under = if (side) 0f else 24f
-    // On a grid the scale is one more row of the digits' own dots.
-    fun size(th: Float) = fitValueUnit(m.value, m.unit, a.width() * if (side) 0.62f else 1f, (a.height() - 24 - under - if (scale) th + 14 else 0f).coerceIn(14f, 120f), 600, 0.3f)
-    val th = if (grainy) (textCell(size(8f), 600) * MARK).coerceIn(5f, pitch * 1.85f) else 7f
-    val size = size(th)
-    val dh = digitH(size, 600)
-    val low = a.bottom - if (scale) th + 14 else 0f
-    text(m.label, a.left, a.top + 11, 13.5f, c.dim, weight = 600, maxW = a.width())
-    val base = (a.top + 24 + low - under + dh) / 2
-    valueUnit(m.value, m.unit, a.left - if (grainy) 0f else size * 0.04f, base, size, weight = 600, unitScale = 0.3f)
-    if (side) {
-        // The verdict stands on the digits' baseline at the far side.
-        val (ls, face) = snugShow(m.level, a.width() * 0.45f, 24f)
-        text(m.level, a.right, base, ls, align = Align.End, weight = 600, voice = face)
-        if (m.hint.isNotEmpty()) text(m.hint, a.right, a.top + 11, 13f, c.dim, Align.End, maxW = a.width() - measure(m.label, 13.5f, 600) - 16)
-    } else text(m.level, a.left, low, snug(m.level, a.width(), 14.5f, 600), weight = 600)
-    if (scale) airScale(m, RectF(a.left, a.bottom - th, a.right, a.bottom))
-}
 
 // ---- grid: every reading, no boxes ----------------------------------------------------------------------------------
 
@@ -210,14 +183,19 @@ private fun Scene.airGrid(wx: WeatherInfo, chosen: Metric) {
     val ids = listOf(chosen.id) + METRICS.map { it.first }.filter { it != chosen.id }
     fun reading(id: String) = if (id == chosen.id) chosen else metric(wx, id)
     if (a.width() < 124) {
-        // Narrow: a list, names left and numbers right.
-        val n = min(ids.size, (a.height() / 24f).toInt()).coerceAtLeast(1)
-        val rh = a.height() / n
-        ids.take(n).forEachIndexed { i, id ->
-            val m = reading(id)
+        // Narrow: a list, names left and numbers right. Fewer readings with a name beat more of them without.
+        val all = ids.map { reading(it) }
+        fun value(m: Metric) = if (m.unit.length == 1) m.value + m.unit else m.value
+        val few = all.take((a.height() / 27f).toInt().coerceIn(1, 4))
+        val named = few.all { measure(it.short, 12.5f) + measure(value(it), 16f, 600, show(16f)) + 8 <= a.width() }
+        val rows = if (named) few else all.take((a.height() / 24f).toInt().coerceIn(1, 6))
+        val rh = a.height() / rows.size
+        rows.forEachIndexed { i, m ->
             val y = a.top + rh * (i + 0.5f)
-            icon(m.icon, a.left + 8, y, 17f, if (i == 0) c.pop else c.dim, true)
-            textMid(m.value, a.right, y, 16f, align = Align.End, weight = 600, voice = show(16f), maxW = a.width() - 22)
+            if (named) textMid(m.short, a.left, y, 12.5f, if (i == 0) c.text else c.dim, weight = if (i == 0) 600 else 500)
+            else icon(m.icon, a.left + 8, y, 17f, if (i == 0) c.pop else c.dim, true)
+            val v = if (named) value(m) else m.value
+            textMid(v, a.right, y, 16f, if (named && i == 0) c.pop else c.text, Align.End, 600, show(16f), maxW = a.width() - if (named) 0f else 22f)
         }
         return
     }
@@ -260,7 +238,7 @@ private fun Scene.airRow(m: Metric) {
     val two = a.height() >= 52
     val roomy = a.width() >= 240
     var x: Float
-    if (style != "number" && a.width() >= 140 && two) {
+    if (a.width() >= 140 && two) {
         val r = a.height() / 2 + if (m.bearing == null) 2f else 0f
         val y = cy + if (m.bearing == null) r * 0.07f else 0f
         airDial(m, a.left + r, y, r)

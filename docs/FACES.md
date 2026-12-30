@@ -40,7 +40,6 @@ Say what you mean and let the look draw it (`core/draw/Grain.kt`):
 | `dial(x, y, r, width, frac, tip = c.pop)` | ring | ring of marks, same |
 | `columns(r, values) { color }` | bar chart | stacks of marks over faint unlit ones |
 | `lattice(r, pitch) { col, row, cols, rows -> color }` | small dots | a grid you colour cell by cell; 0 leaves a hole |
-| `gridded(r, cell) { ... }` | draws as is | samples a smooth drawing and repaints it as marks |
 | `outline(r, radius)`, `panelOutline()` | squircle | stepped corner in Pixels. Use these, never `Shapes.squircle` |
 
 - No gradients, glows, shadows or translucent layers in dots and pixels. A mark is lit, dim or off.
@@ -60,7 +59,7 @@ hour, the last lit mark, the second hand, the unread count. Never a whole ring, 
 
 - Colours come from `c.*` only, so wallpaper and custom colours, light, dark and all backdrops work. Dots and Pixels included. The exceptions are things with a colour of their own (event colours, album art, sun and moon), and those must still read on every backdrop.
 - `Backdrop.Clear` means bare wallpaper behind the content. `c.*` already switches to white or dark ink. Do not fake a panel.
-- Every size from 52x52 up to 440x520 must look intentional. Recompose at breakpoints: drop secondary content, switch from column to row, let the hero grow. Do not just scale. Nothing people read goes below 11 units.
+- Every size from 52x52 up to 440x520 must look intentional. Recompose at breakpoints: drop secondary content, switch from column to row, let the hero grow. Do not just scale. Nothing people read goes below 11 units, except the user's own words in a single cell, which shrink rather than get cut.
 - Text that shows the current time or date uses `clock(...)` sized with `fitClock(...)`. The engine redraws the widget when that text changes, so it needs no `refresh` of its own, and it can be clipped, rotated or painted over. `analog`, `chrono`, `motion` and `list` are native overlays: they always sit on top and ignore rotation and clipping. Anything else drawn from `d.now` needs a `refresh` that matches how fast it goes stale. `chrono` while running uses the system font.
 - Draw the same live items in light and dark. `check` enforces it.
 - Big numbers and words use `Voice.Display` so the user's font applies; small labels use `Voice.Label`. Test with `font=dot`, `font=wide`, `font=serif` and `font=condensed`: widths differ a lot, so always `fit`.

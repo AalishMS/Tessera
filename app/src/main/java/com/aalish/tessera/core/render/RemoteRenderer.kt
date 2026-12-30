@@ -96,7 +96,7 @@ object RemoteRenderer {
         }
 
         light.sink.motions.forEachIndexed { i, m ->
-            val layout = when (m.anim) { Anim.Equalizer -> R.layout.live_equalizer; Anim.Pulse -> R.layout.live_pulse; Anim.Rays -> R.layout.live_rays; Anim.Rain -> R.layout.live_rain; Anim.Snow -> R.layout.live_snow }
+            val layout = when (m.anim) { Anim.Equalizer -> R.layout.live_equalizer; Anim.Pulse -> R.layout.live_pulse }
             val v = holder(layout, m.rect.left, m.rect.top, m.rect.right, m.rect.bottom)
             v.setColorStateList(R.id.motion, "setIndeterminateTintList", ColorStateList.valueOf(m.color), ColorStateList.valueOf(dark?.sink?.motions?.getOrNull(i)?.color ?: m.color))
             rv.addView(R.id.live, v)

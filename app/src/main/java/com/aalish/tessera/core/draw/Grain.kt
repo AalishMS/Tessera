@@ -3,9 +3,12 @@ package com.aalish.tessera.core.draw
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.RectF
+import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 // Pieces that look different in each grain. Faces say what they mean (a meter, a dial, columns) and the look decides
 // whether it comes out as a smooth bar, a string of dots or a row of blocks.
@@ -42,25 +45,41 @@ fun Scene.meter(r: RectF, frac: Float, color: Int = c.accent, track: Int = c.tra
 /** Ring filled clockwise to [frac] from [start] over [sweep] degrees. [tip] colours the last lit mark in dots and pixels. */
 fun Scene.dial(x: Float, y: Float, r: Float, width: Float, frac: Float, color: Int = c.accent, track: Int = c.track, tip: Int? = null, start: Float = 0f, sweep: Float = 360f) {
     val f = frac.coerceIn(0f, 1f)
+    if (dotted) {
+        // An open dial has a dot at both ends, so that it hangs level. Every dot is drawn once, in its own colour.
+        val step = 360f / ringMarks(r, width)
+        val closed = sweep >= 360f
+        val n = if (closed) ringMarks(r, width) else floor(sweep / step + 0.01f).toInt() + 1
+        val from = if (closed) (start / step).roundToInt() * step else start + (sweep - (n - 1) * step) / 2
+        val lit = if (f <= 0f) 0 else (n * f).roundToInt().coerceIn(1, n)
+        val plain = if (tip != null && lit > 0) lit - 1 else lit
+        dotArc(x, y, r, from, step, plain, width, color)
+        if (tip != null && lit > 0) dotArc(x, y, r, from + plain * step, step, 1, width, tip)
+        dotArc(x, y, r, from + lit * step, step, n - lit, width, track)
+        return
+    }
     arc(x, y, r, start, sweep, width, track)
     if (f <= 0f) return
-    arc(x, y, r, start, sweep * f, width, color)
-    if (tip == null || !grainy) return
-    if (dotted) {
-        val step = 360f / ringMarks(r, width)
-        val last = (sweep * f / step).roundToInt().coerceAtLeast(1) - 1
-        arc(x, y, r, start + last * step, step * 0.6f, width, tip)
-    } else {
-        val bite = Math.toDegrees((width / r).toDouble()).toFloat()
-        arc(x, y, r, start + max(0f, sweep * f - bite), min(bite, sweep * f), width, tip)
-    }
+    // A square tip covers the end of the arc, which stops under its middle so that no lit cell looks out behind it.
+    val half = if (tip != null && blocky) min(Math.toDegrees((width / r / 2).toDouble()).toFloat(), sweep * f) else 0f
+    arc(x, y, r, start, sweep * f - half, width, color)
+    if (tip == null || !blocky) return
+    // One square block, as wide as the ring and on the ring's own cells. A wedge would leave ragged corners.
+    val k = ringCell(width)
+    val n = max(1, (width / k).roundToInt())
+    val mid = ((r + width / 2) / k).roundToInt() * k - n * k / 2
+    val at = Math.toRadians((start + sweep * f - half).toDouble())
+    val left = crisp(x) + ((sin(at) * mid / k).toFloat() - n / 2f).roundToInt() * k
+    val top = crisp(y) + ((-cos(at) * mid / k).toFloat() - n / 2f).roundToInt() * k
+    rect(RectF(left, top, left + n * k, top + n * k), tip)
 }
 
 /**
  * Column chart. [values] are 0..1 and [color] picks each column's colour. In dots and pixels every column is a stack of
- * marks with the unlit ones faintly visible when [ghost] is set.
+ * marks with the unlit ones faintly visible when [ghost] is set, and [line] is a level the columns are measured against,
+ * drawn as a brighter row behind them.
  */
-fun Scene.columns(r: RectF, values: List<Float>, gap: Float = 6f, ghost: Boolean = true, color: (Int) -> Int) {
+fun Scene.columns(r: RectF, values: List<Float>, gap: Float = 6f, ghost: Boolean = true, line: Float? = null, color: (Int) -> Int) {
     if (values.isEmpty()) return
     val bw = (r.width() - gap * (values.size - 1)) / values.size
     if (!grainy) {
@@ -75,11 +94,12 @@ fun Scene.columns(r: RectF, values: List<Float>, gap: Float = 6f, ghost: Boolean
     val cell = (bw / (lanes - 1 + MARK)).coerceAtMost(pitch * 1.8f)
     val rows = max(2, ((r.height() - cell * MARK) / cell).toInt() + 1)
     val step = (r.height() - cell * MARK) / (rows - 1)
+    val level = if (line == null) -1 else (line.coerceIn(0f, 1f) * rows).roundToInt().coerceAtLeast(1) - 1
     values.forEachIndexed { i, v ->
         val left = r.left + i * (bw + gap) + (bw - cell * (lanes - 1 + MARK)) / 2 + cell * MARK / 2
         val lit = (v.coerceIn(0f, 1f) * rows).roundToInt().coerceAtLeast(1)
         grid(lanes, rows, cell * MARK) { a, b, put ->
-            if (b < lit || ghost) put(left + a * cell, r.bottom - cell * MARK / 2 - b * step, if (b < lit) color(i) else c.track)
+            if (b < lit || ghost) put(left + a * cell, r.bottom - cell * MARK / 2 - b * step, if (b < lit) color(i) else if (b == level) c.dim else c.track)
         }
     }
 }
@@ -96,29 +116,6 @@ fun Scene.lattice(r: RectF, pitch: Float = this.pitch, color: (Int, Int, Int, In
     val x0 = crisp(r.centerX() - (cols - 1) * pitch / 2)
     val y0 = crisp(r.centerY() - (rows - 1) * pitch / 2)
     grid(cols, rows, m) { i, j, put -> color(i, j, cols, rows).let { if (it != 0) put(x0 + i * pitch, y0 + j * pitch, it) } }
-}
-
-/**
- * Draws [block] at one sample per cell and repaints the result as dots or pixels, for illustrations such as the moon that
- * are easier to draw smoothly first. In the smooth look it simply draws.
- */
-fun Scene.gridded(r: RectF, cell: Float = pitch, block: Scene.() -> Unit) {
-    if (!grainy) { block(); return }
-    val cols = (r.width() / cell).toInt().coerceAtLeast(1)
-    val rows = (r.height() / cell).toInt().coerceAtLeast(1)
-    val fine = 4
-    val big = Bitmap.createBitmap(cols * fine, rows * fine, Bitmap.Config.ARGB_8888)
-    val left = r.centerX() - cols * cell / 2
-    val top = r.centerY() - rows * cell / 2
-    onto(Canvas(big).apply { scale(fine / cell, fine / cell); translate(-left, -top) }, block)
-    val small = Bitmap.createScaledBitmap(big, cols, rows, true)
-    val px = IntArray(cols * rows).also { small.getPixels(it, 0, cols, 0, 0, cols, rows) }
-    if (small !== big) small.recycle()
-    big.recycle()
-    grid(cols, rows, cell * if (dotted) MARK else 1f) { i, j, put ->
-        val v = px[j * cols + i]
-        if (v ushr 24 >= 110) put(left + (i + 0.5f) * cell, top + (j + 0.5f) * cell, v or (0xFF shl 24))
-    }
 }
 
 /** Share of a cell its mark covers. */

@@ -13,8 +13,11 @@ class CellReader(scene: Scene, family: String, weight: Int) {
         typeface = Fonts.typeface(scene.ctx, f.font); textSize = k / f.cell; isLinearText = true; isSubpixelText = true
     }
 
-    /** Whether the font can write all of [t]. */
-    fun knows(t: String) = t.all { it == ' ' || paint.hasGlyph(it.toString()) }
+    /**
+     * Whether [t] can be read in cells. Letters the font lacks come from the system font: Greek and Cyrillic survive that
+     * on a grid this coarse, other scripts and their digits do not.
+     */
+    fun knows(t: String) = t.all { it.isWhitespace() || (it.code < 0x530 || it.code in 0x2000..0x22FF) && paint.hasGlyph(it.toString()) }
 
     /** Cells from the start of [t] to where the next letter would begin. */
     fun advance(t: String): Int = (paint.measureText(t) / k).roundToInt()

@@ -40,6 +40,7 @@ import com.aalish.tessera.core.model.wearing
 import com.aalish.tessera.core.provider.Pin
 import com.aalish.tessera.core.provider.Updater
 import com.aalish.tessera.core.work.Jobs
+import kotlinx.coroutines.launch
 
 sealed class Dest {
     data class Home(val tab: Int) : Dest()
@@ -56,6 +57,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         Updater.launchUpdate(this)
+        val app = applicationContext
+        Updater.scope.launch { Store.get(app).sweepPhotos(app) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

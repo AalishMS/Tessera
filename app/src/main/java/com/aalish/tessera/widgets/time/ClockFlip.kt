@@ -32,7 +32,8 @@ val clockFlipSpec = WidgetSpec(
     val mm = format("mm")
     val dated = style == "board" && h >= 130 && w >= 110
     when {
-        dotted -> if (dated) dotBoard(hh, mm) else dotPair(hh, mm)
+        // Some languages have digits that a grid font lacks.
+        dotted && cellText(hh.trim() + mm) != null -> if (dated) dotBoard(hh, mm) else dotPair(hh, mm)
         dated -> board(hh, mm)
         else -> twoCards(area, hh, mm, tags = true, colon = true)
     }
@@ -96,7 +97,7 @@ private fun Scene.blockFlap(r: RectF, label: String, weight: Int, fill: Float, t
         }
         clipped(half) {
             path(card, if (upper) c.tile else mix(c.tile, c.text, 0.07f))
-            textMid(label.trim(), r.centerX(), y, size, color, Align.Center, weight, voice)
+            textMid(label.trim(), optical(r.centerX(), size, Align.Center, weight, voice), y, size, color, Align.Center, weight, voice)
             if (upper && tag != null && r.height() >= 70 && r.centerX() - measure(label.trim(), size, weight, voice) / 2 > r.left + 14f + measure(tag, 11f, 600))
                 text(tag, r.left + 10f, r.top + 19f, 11f, c.dim, weight = 600)
         }
@@ -194,7 +195,7 @@ private fun Scene.dotBoard(hh: String, mm: String) {
     val month = cellText(format("MMM")) ?: cellText(format("M"))!!
     val wide = day.cols + month.cols + 11 + 8
     if (a.width() >= a.height() * 1.15f && a.width() / wide >= 3.4f) {
-        val p = discPitch(a, max(wide, 49), 18 + 1 + row)
+        val p = discPitch(a, max(wide, 49), 20 + 1 + row)
         val b = Board((a.width() / p).toInt().let { it - (it - 1) % 2 }, (a.height() / p).toInt())
         val mw = (b.cols - 1) / 2
         val mh = b.rows - row - 1
@@ -222,6 +223,20 @@ private fun Scene.dotBoard(hh: String, mm: String) {
         b.module(0, mh * 2 + 2, b.cols, row, date, this) { it < text.length && text[it].isDigit() }
         b.show(this, cx, cy, p)
         tap(RectF(0f, cy + (mh * 2 + 2 - b.rows / 2f) * p, w, h), Action.CalendarAt(nowMs))
+        return
+    }
+    val line = listOf("EEE d MMM", "EEE d", "d MMM").firstNotNullOfOrNull { f -> format(f).let { t -> cellText(t)?.takeIf { it.cols <= 47 }?.let { t to it } } }
+    val q = discPitch(a, 49, 20 + 1 + row)
+    if (line != null && q >= 2.5f) {
+        // Square: the time in large digits over one line with the date.
+        val b = Board((a.width() / q).toInt().let { it - (it - 1) % 2 }, (a.height() / q).toInt())
+        val mw = (b.cols - 1) / 2
+        val mh = b.rows - row - 1
+        b.module(0, 0, mw, mh, h1.grown(2), this)
+        b.module(mw + 1, 0, mw, mh, m1.grown(2), this)
+        b.module(0, mh + 1, b.cols, row, line.second, this) { it < line.first.length && line.first[it].isDigit() }
+        b.show(this, cx, cy, q)
+        tap(RectF(0f, cy + (mh + 1 - b.rows / 2f) * q, w, h), Action.CalendarAt(nowMs))
         return
     }
     // Narrow: weekday and date take a line each.

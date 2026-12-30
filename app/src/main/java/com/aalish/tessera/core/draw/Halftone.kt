@@ -12,6 +12,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /*
  * Pictures redrawn as dots, pixels or black and white. All three crop [b] to fill [r] like Scene.image and keep to
@@ -56,7 +57,7 @@ private fun cells(b: Bitmap, r: RectF, shape: Path, size: Float, inset: Float = 
     val f = window(r, shape).apply { inset(inset, inset) }
     if (f.width() < 2f || f.height() < 2f) return null
     // Whole cells from edge to edge, so the grid sits evenly in the panel. A cell may be a hair off square.
-    val at = max(size, kotlin.math.sqrt(f.width() * f.height() / MAX_CELLS))
+    val at = max(size, sqrt(f.width() * f.height() / MAX_CELLS))
     val cols = (f.width() / at).roundToInt().coerceAtLeast(1)
     val rows = (f.height() / at).roundToInt().coerceAtLeast(1)
     val s = shrink(b, r, f, cols * 2, rows * 2)
@@ -130,14 +131,17 @@ fun Scene.halftone(b: Bitmap, r: RectF, shape: Path, pitch: Float, ink: Int, pap
     val (lo, hi) = ends(raw)
     val span = (hi - lo).coerceAtLeast(0.01f)
     for (i in raw.indices) raw[i] = ((raw[i] - lo) / span).coerceIn(0f, 1f)
-    val l = crisp(g, raw, 3, 0.75f)
+    // Half of the way to an even spread of tones: a dark sea or a pale sky would otherwise be one flat patch.
+    val order = raw.sortedArray()
+    val even = FloatArray(g.size) { i -> raw[i] * 0.55f + 0.45f * order.binarySearch(raw[i]).let { if (it < 0) -it - 1 else it } / (g.size - 1).coerceAtLeast(1) }
+    val l = crisp(g, even, 3, 0.75f)
     val full = min(g.cw, g.ch) * 0.47f
     // On some backdrops the accent is all but the ink, and a subject in it would sink into the dots around it.
     val hot = if (pop == null || near(pop, ink)) null else subject(g, raw)
     val inside = Inside(shape)
     // Empty cells keep a speck, which is what makes it read as a display and not as spots.
-    val speck = full * 0.2f
-    val quiet = fade(ink, 0.35f)
+    val speck = full * 0.24f
+    val quiet = fade(ink, 0.45f)
     for (i in l.indices) {
         val x = g.x(i); val y = g.y(i)
         if (!inside.fits(x, y, full)) continue
@@ -167,11 +171,16 @@ private fun subject(g: Cells, l: FloatArray): BooleanArray? {
         hue[i] = hsv[0]
         hsv[1] * hsv[2]
     }
-    /** The largest patch of [on], if it is the size of a subject and little of [on] lies elsewhere. */
-    fun patch(on: BooleanArray, most: Float): BooleanArray? {
+    /**
+     * The largest patch of [on], if it is the size of a subject, little of [on] lies elsewhere and it is no piece of
+     * ground that runs out of the frame. A [loud] colour, a red mountain say, may be larger and touch the frame, but
+     * then nearly all of it has to be in that one patch.
+     */
+    fun patch(on: BooleanArray, most: Float, loud: Boolean = false): BooleanArray? {
         val p = biggest(g, on)
         val n = p.count { it }
-        return p.takeIf { n >= g.size * 0.008f && n <= g.size * most && n >= on.count { it } * 0.75f }
+        val cut = p.indices.count { p[it] && (it % g.cols == 0 || it % g.cols == g.cols - 1 || it / g.cols == 0 || it / g.cols == g.rows - 1) }
+        return p.takeIf { n >= g.size * 0.008f && n <= g.size * most && n >= on.count { it } * (if (loud) 0.9f else 0.75f) && (loud || cut <= sqrt(n.toFloat()) * 0.4f) }
     }
     val top = strong.sortedArray()[((g.size - 1) * 0.985f).toInt()]
     if (top > 0.3f) {
@@ -179,7 +188,8 @@ private fun subject(g: Cells, l: FloatArray): BooleanArray? {
         var sx = 0.0; var sy = 0.0
         for (i in strong.indices) if (strong[i] >= top) { sx += Math.cos(Math.toRadians(hue[i].toDouble())); sy += Math.sin(Math.toRadians(hue[i].toDouble())) }
         val main = Math.toDegrees(Math.atan2(sy, sx)).toFloat()
-        patch(BooleanArray(g.size) { i -> strong[i] > top * 0.45f && Math.abs(((hue[i] - main + 540) % 360) - 180) < 28 }, 0.27f)?.let { return it }
+        val on = BooleanArray(g.size) { i -> strong[i] > top * 0.45f && Math.abs(((hue[i] - main + 540) % 360) - 180) < 28 }
+        ((if (top > 0.4f) patch(on, 0.5f, loud = true) else null) ?: patch(on, 0.27f))?.let { return it }
     }
     return patch(BooleanArray(g.size) { l[it] > 0.6f }, 0.1f)
 }

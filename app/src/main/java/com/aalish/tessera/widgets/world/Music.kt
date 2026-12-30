@@ -92,7 +92,7 @@ private fun Scene.inner(ip: Float): RectF = when (cfg.shape) {
 private fun Scene.artPitch(r: RectF) = crisp((min(r.width(), r.height()) / 34f).coerceIn(2.6f, 4.5f))
 
 /** The album art inside [shape], in the marks of the look. Without art a silent or a busy equaliser stands in. */
-private fun Scene.picture(k: Deck, r: RectF, shape: Path, bars: RectF = r, pop: Int? = null) {
+private fun Scene.picture(k: Deck, r: RectF, shape: Path, bars: RectF = r) {
     val b = k.art
     when {
         b == null && grainy -> {
@@ -101,7 +101,7 @@ private fun Scene.picture(k: Deck, r: RectF, shape: Path, bars: RectF = r, pop: 
             columns(bars, List(n) { if (k.idle) 0f else 0.5f + 0.24f * sin(it * 1.7f + seed) + 0.2f * sin(it * 0.61f + seed * 2) }, pitch * 1.3f) { if (k.idle) c.track else lit }
         }
         b == null -> { path(shape, c.soft); icon(if (k.idle) "music_note" else "album", bars.centerX(), bars.centerY(), min(bars.width(), bars.height()) * 0.42f, c.onSoft, true) }
-        dotted -> halftone(b, r, shape, artPitch(r), c.text, 0, pop)
+        dotted -> halftone(b, r, shape, artPitch(r), c.text, 0, c.pop)
         blocky -> pixelated(b, r, shape, artPitch(r) * 1.1f, 14)
         else -> image(b, r, shape)
     }
@@ -192,7 +192,7 @@ private fun Scene.musicMini(k: Deck) {
         if (grainy) {
             panel()
             // The marks keep clear of the button instead of running under it.
-            picture(k, full(), Path(p).apply { op(ringOf(cx, cy, r + 3), Path.Op.DIFFERENCE) }, pop = c.pop)
+            picture(k, full(), Path(p).apply { op(ringOf(cx, cy, r + 3), Path.Op.DIFFERENCE) })
         } else picture(k, full(), p)
         play(k, cx, cy, r * 2, if (grainy) c.accent else WHITE, if (grainy) c.onAccent else 0xFF101013.toInt())
         return
@@ -321,7 +321,7 @@ private fun Scene.bleed(k: Deck, r: RectF, hole: RectF? = null, right: Boolean =
             rect(r, BLACK, shader = if (right) linear(from, 0f, r.right, 0f, lost.alpha(0f), lost) else linear(0f, from, 0f, r.bottom, lost.alpha(0f), lost))
         }
         gap?.let { shape.op(it, Path.Op.DIFFERENCE) }
-        halftone(copy, r, shape, artPitch(r), c.text, 0, if (k.at == null) c.pop else null)
+        halftone(copy, r, shape, artPitch(r), c.text, 0, c.pop)
         return
     }
     // Pixels drop out in an ordered pattern: a quarter, a half, then three quarters of them.
@@ -346,7 +346,7 @@ private fun Scene.bleed(k: Deck, r: RectF, hole: RectF? = null, right: Boolean =
 
 // ---- art card -------------------------------------------------------------------------------------------------------------
 
-private fun Scene.cover(k: Deck, r: RectF, radius: Float) = picture(k, r, outline(r, radius), pop = if (k.at == null) c.pop else null)
+private fun Scene.cover(k: Deck, r: RectF, radius: Float) = picture(k, r, outline(r, radius))
 
 private fun Scene.musicCard(k: Deck) {
     if (h < 100) {
@@ -412,7 +412,7 @@ private fun Scene.musicCard(k: Deck) {
     if (side < 56) { musicMini(k); return }
     val big = a.width() >= 200
     val art = RectF(cx - side / 2, a.top, cx + side / 2, a.top + side)
-    picture(k, art, outline(art, innerRadius(ip)), pop = if (fits) null else c.pop)
+    picture(k, art, outline(art, innerRadius(ip)))
     val low = a.bottom - ctl - if (fits) 18f else 0f
     titles(k, a.left, (art.bottom + low) / 2, a.width(), if (big) 22f else 16f, align = if (big) Align.Start else Align.Center)
     if (fits) track(k, a.left, a.right, a.bottom - ctl - 12)
@@ -435,6 +435,7 @@ private fun Scene.musicWords(k: Deck) {
     val zone = bottom - a.top - sub
     // Three lines of a long title still read; more than that and the size gives way.
     val size = fitParagraph(k.title, a.width(), zone, 15f, min(64f, zone * 0.9f), 600, Voice.Display, 1.08f)
-    val th = paragraph(k.title, a.left, a.top - size * 0.1f, a.width(), size, weight = 600, voice = Voice.Display, lineHeight = 1.08f)
+    val line = paragraph("0", 0f, 0f, a.width(), size, weight = 600, voice = Voice.Display, lineHeight = 1.08f, measureOnly = true)
+    val th = paragraph(k.title, a.left, a.top - size * 0.1f, a.width(), size, weight = 600, voice = Voice.Display, maxLines = max(1, ((zone + size * 0.1f) / line + 0.05f).toInt()), lineHeight = 1.08f)
     if (sub > 0) text(k.artist, a.left, a.top - size * 0.1f + th + 16, snug(k.artist, a.width(), 15f), c.dim, maxW = a.width())
 }

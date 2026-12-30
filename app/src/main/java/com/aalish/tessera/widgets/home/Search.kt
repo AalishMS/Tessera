@@ -34,7 +34,7 @@ val searchSpec = WidgetSpec(
     id = "search", name = "Search", category = Category.Phone,
     blurb = "A search bar that matches everything around it.",
     cols = 4, rows = 1,
-    styles = listOf(StyleSpec("bar", "Bar"), StyleSpec("button", "Button")),
+    styles = listOf(StyleSpec("bar", "Bar")),
     options = listOf(
         OptionSpec.Choice("engine", "Search with", engines, "google"),
         OptionSpec.Text("hint", "Words in the bar", "Search"),
@@ -49,7 +49,7 @@ val searchSpec = WidgetSpec(
     val voice = cfg.flag("voice", true); val lens = cfg.flag("lens", true)
     val extras = listOfNotNull(if (voice) "mic" to Action.Screen("android.speech.action.WEB_SEARCH") else null, if (lens) "photo_camera" to Action.Url("googleapp://lens") else null)
     when {
-        style == "button" || w < 120 -> button(go)
+        w < 120 -> button(go)
         h > 130 -> searchCard(hint, extras, go)
         else -> searchBar(hint, extras, go)
     }
@@ -58,7 +58,7 @@ val searchSpec = WidgetSpec(
 /** The search icon with something found in it. */
 private val LENS = Sprite(*SPRITES.getValue("search").rows.mapIndexed { y, r -> if (y in 3..4) r.replaceRange(3, 5, "oo") else r }.toTypedArray())
 
-/** A lit magnifier on a display that runs to the edges, or a plain button in the smooth look. */
+/** Too small for a bar: a lit magnifier on a display that runs to the edges, or a plain button in the smooth look. */
 private fun Scene.button(go: Action) {
     if (grainy) {
         val all = RectF(0f, 0f, w, h)
@@ -80,7 +80,7 @@ private fun Scene.cursor(x: Float, mid: Float, size: Float) {
     val cap = digitH(size, 600)
     val cell = textCell(size, 600)
     val bw = if (cell > 0f) max(cell, crisp(2f)) else max(2f, size * 0.07f)
-    if (dotted) {
+    if (dotted && cell > 0f) {
         // The same dots as the letters, one column of them, exactly as tall as a capital.
         val n = (cap / cell).roundToInt().coerceAtLeast(2)
         val xy = FloatArray(n * 2)
@@ -211,12 +211,12 @@ private fun Scene.knobRound(list: List<Knob>) {
         val on = k.on == true
         val body = RectF(x - r, y - rh / 2, x + r, y + rh / 2)
         val ink = if (on) (if (k === hot) popOn(c.onAccent) else c.onAccent) else c.text
-        if (slide) {
+        // A shortcut has no state to show, so it is a button and not a slider.
+        if (slide && k.on != null) {
             path(panelOutline(body, PanelShape.Pill), c.tile)
             val g = r * 0.12f
-            // A shortcut has no state to show, so it gets no knob.
-            val ky = when (k.on) { true -> body.top + r; false -> body.bottom - r; null -> y }
-            if (k.on != null) circle(x, ky, r - g, if (on) c.accent else c.track)
+            val ky = if (on) body.top + r else body.bottom - r
+            circle(x, ky, r - g, if (on) c.accent else c.track)
             icon(k.icon, x, ky, r * 0.98f, ink, on)
         } else {
             circle(x, y, r, if (on) c.accent else c.tile)

@@ -82,11 +82,13 @@ private fun Scene.deltaInk(k: Usage) = if (grainy || abs(k.delta) < 3) c.dim els
 
 private fun Scene.deltaLine(k: Usage, x: Float, base: Float, maxW: Float, short: Boolean = false, end: Boolean = false) {
     val col = deltaInk(k)
-    val t = if (short || measure(k.deltaText, 13f, 600) + 20 > maxW) k.deltaShort else k.deltaText
+    // The hand-made arrow fills its square, so it needs more air than the font's.
+    val lead = if (grainy) 24f else 19f
+    val t = if (short || measure(k.deltaText, 13f, 600) + lead + 1 > maxW) k.deltaShort else k.deltaText
     val tw = measure(t, 13f, 600)
-    val l = if (end) x - tw - 19 else x
+    val l = if (end) x - tw - lead else x
     icon(if (k.delta <= 0) "trending_down" else "trending_up", l + 8, base - 4.5f, 16f, col)
-    text(t, l + 19, base, 13f, col, weight = 600, maxW = maxW - 19)
+    text(t, l + lead, base, 13f, col, weight = 600, maxW = maxW - lead)
 }
 
 private fun Scene.weekChart(k: Usage, r: RectF, labels: Boolean) {
@@ -150,7 +152,8 @@ private fun Scene.usageApps(k: Usage) {
     val n = min(k.st.top.size, ((a.bottom - top) / 29f).toInt()).coerceAtLeast(1)
     val rh = min((a.bottom - top) / n, 40f)
     val y0 = top + ((a.bottom - top) - rh * n) / 2
-    val most = max(k.st.top.maxOf { it.minutes }, 1)
+    // Each bar is the app's share of today, so the first one says something too.
+    val all = max(k.st.today, k.st.top.maxOf { it.minutes }).coerceAtLeast(1)
     val isz = min(rh * 0.74f, 26f)
     // Narrow: there is room for the icon or the name, not both. Real icons say more than a clipped name.
     val narrow = a.width() < 128
@@ -163,7 +166,7 @@ private fun Scene.usageApps(k: Usage) {
         val tw = text(span(app.minutes), a.right, y - 1.5f, 12.5f, if (narrow && drawn) c.text else c.dim, Align.End, 600)
         if (!narrow || !drawn) text(app.label, x, y - 1.5f, 13.5f, c.text, weight = 500, maxW = a.right - x - tw - 8)
         val by = y + 7.5f
-        meter(RectF(x, by - 2.2f, a.right, by + 2.2f), app.minutes / most.toFloat(), tip = if (i == 0) c.pop else null)
+        meter(RectF(x, by - 2.2f, a.right, by + 2.2f), app.minutes / all.toFloat(), tip = if (i == 0) c.pop else null)
     }
 }
 

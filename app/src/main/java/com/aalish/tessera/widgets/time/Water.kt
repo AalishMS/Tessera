@@ -3,6 +3,7 @@ package com.aalish.tessera.widgets.time
 import android.graphics.Path
 import android.graphics.RectF
 import com.aalish.tessera.core.color.mix
+import com.aalish.tessera.core.data.Sky
 import com.aalish.tessera.core.draw.Align
 import com.aalish.tessera.core.draw.Scene
 import com.aalish.tessera.core.draw.Sprite
@@ -16,6 +17,7 @@ import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.StyleSpec
 import com.aalish.tessera.core.model.WidgetSpec
+import com.aalish.tessera.widgets.world.skyPop
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -80,6 +82,9 @@ private fun tumbler(x: Float, top: Float, wd: Float, ht: Float) = Path().apply {
     close()
 }
 
+private val DROP = listOf("..o..", ".ooo.", "ooooo", "ooooo", ".ooo.")
+private val DRIP = listOf(".o.", "ooo", "ooo")
+
 /**
  * A tumbler drawn cell by cell, [wide] cells across: the water stands at [level], and [drop] hangs a drop in the empty
  * part. '+' is glass, '#' water and 'o' the drop.
@@ -101,8 +106,10 @@ private fun pixelGlass(wide: Int, level: Float, drop: Boolean): Sprite {
             }
         }.also { row ->
             if (drop) {
-                val y = j - ((tall - water) / 2 - 2).coerceAtLeast(0)
-                if (y in 0..3) for (x in -1..1) if (x == 0 || y == 1 || y == 2) row[mid + x] = 'o'
+                // A pointed top and a heavy foot; a small one when the glass is nearly full.
+                val air = tall - 1 - water
+                val shape = if (air >= 6) DROP else if (air >= 4) DRIP else return@also
+                shape.getOrNull(j - (air - shape.size + 1) / 2)?.forEachIndexed { x, m -> if (m == 'o') row[mid - shape[0].length / 2 + x] = 'o' }
             }
         }.concatToString()
     })
@@ -112,7 +119,7 @@ private fun pixelGlass(wide: Int, level: Float, drop: Boolean): Sprite {
 private fun Scene.glass(x: Float, y: Float, gw: Float, gh: Float, full: Boolean, next: Boolean) {
     if (grainy) {
         val sp = pixelGlass(9, if (full) 0.8f else 0f, next && gw >= 13)
-        drawSprite(sp, RectF(x - gw / 2 - 0.02f, y - 0.02f, x + gw / 2 + 0.02f, y + gh + 0.02f), c.accent, if (full) mix(c.accent, c.track, if (dotted) 0.35f else 0.5f) else c.track, c.pop, dotted)
+        drawSprite(sp, RectF(x - gw / 2 - 0.02f, y - 0.02f, x + gw / 2 + 0.02f, y + gh + 0.02f), c.accent, if (full) mix(c.accent, c.track, if (dotted) 0.35f else 0.5f) else c.track, skyPop(Sky.Rain), dotted)
         return
     }
     path(tumbler(x, y, gw, gh), c.track)
@@ -165,7 +172,7 @@ private fun Scene.count(wt: Water, x: Float, base: Float, size: Float, align: Al
 /** One glass for each in the goal. */
 private fun Scene.glasses(wt: Water) {
     val a = area
-    if (a.width() >= a.height() * 1.6f && a.width() >= 240) {
+    if (a.width() >= a.height() * 1.5f && a.width() >= 200) {
         // Wide: the count and its buttons stand beside a rack that takes the full height.
         val br = min(21f, a.height() * 0.2f)
         val side = br * 4 + 10
@@ -245,11 +252,11 @@ private fun Scene.strip(wt: Water) {
     if (racked && a.height() >= 40) {
         // One glass that stands for the day, and the count beside it.
         val tight = a.width() < 140
-        val gh = min(a.height() - 4, if (tight && a.width() >= 115) 44f else 56f)
+        // The count always gets its place; the glass takes what is left.
+        val gh = minOf(a.height() - 4, if (tight && a.width() >= 115) 44f else 56f, (right - a.left - 9 - 27) / 0.84f)
         val gw = gh * 0.84f
         oneGlass(wt, RectF(a.left, cy - gh / 2, a.left + gw, cy + gh / 2))
         val tx = a.left + gw + if (tight) 9 else 14
-        if (right - tx < 24) return
         val ns = fit("88", right - tx, a.height() * 0.42f, 700)
         val dh = digitH(ns, 700)
         val top = cy - (dh + 18) / 2
@@ -269,7 +276,7 @@ private fun Scene.strip(wt: Water) {
 
 /** A single glass in the middle of [r], as full as the day is. */
 private fun Scene.oneGlass(wt: Water, r: RectF) {
-    if (grainy) { drawSprite(pixelGlass(11, wt.frac * 0.9f, !wt.done), r, c.accent, mix(c.accent, c.track, 0.5f), c.pop, dotted); return }
+    if (grainy) { drawSprite(pixelGlass(11, wt.frac * 0.9f, !wt.done), r, c.accent, mix(c.accent, c.track, 0.5f), skyPop(Sky.Rain), dotted); return }
     val gh = r.height()
     val gw = min(gh * 0.84f, r.width())
     val x = r.centerX()

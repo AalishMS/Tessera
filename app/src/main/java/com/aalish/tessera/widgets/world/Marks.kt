@@ -92,7 +92,7 @@ internal fun Scene.dayLabels(n: Int, width: Float): List<String> {
 
 /**
  * Bars from edge to edge, with [hot] as the one that pops. [mark] is a reference value: a dashed line in the smooth look,
- * while in dots and pixels the bars that reach it are brighter than those that do not.
+ * and in dots and pixels a brighter row of marks behind the bars.
  */
 internal fun Scene.barChart(r: RectF, values: List<Float>, labels: List<String>?, hot: Int, top: Float, mark: Float? = null) {
     val n = values.size
@@ -117,7 +117,7 @@ internal fun Scene.barChart(r: RectF, values: List<Float>, labels: List<String>?
         var x = plot.left
         while (x < plot.right) { line(x, y, min(x + 3f, plot.right), y, 1.2f, c.faint); x += 7f }
     }
-    columns(plot, values.map { it / scale }, gap) { i -> if (values[i] <= 0f) c.track else if (i == hot) c.pop else if (grainy && mark != null && values[i] < mark) half else lit }
+    columns(plot, values.map { it / scale }, gap, line = mark?.let { it / scale }) { i -> if (values[i] <= 0f) c.track else if (i == hot) c.pop else lit }
     val bw = (plot.width() - gap * (n - 1)) / n
     labels?.forEachIndexed { i, t ->
         if (t.isNotEmpty()) text(t, plot.left + i * (bw + gap) + bw / 2, r.bottom, 11.5f, if (i == hot) c.text else c.dim, Align.Center, if (i == hot) 700 else 500)

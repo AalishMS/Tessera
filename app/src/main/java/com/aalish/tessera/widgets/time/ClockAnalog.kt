@@ -13,20 +13,23 @@ import com.aalish.tessera.core.model.PanelShape
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.StyleSpec
 import com.aalish.tessera.core.model.WidgetSpec
+import java.time.ZonedDateTime
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** Analog clock. The user's panel shape is the dial; the hands are native and tick by themselves. */
 val clockAnalogSpec = WidgetSpec(
     id = "clock_analog", name = "Analog clock", category = Category.Time,
-    blurb = "A dial in your panel shape: a ring of sixty dots, a bare one, a station clock or numerals.",
+    blurb = "A dial in your panel shape: a ring of sixty dots, a station clock or numerals.",
     cols = 2, rows = 2,
-    styles = listOf(StyleSpec("dots", "Dots"), StyleSpec("minimal", "Minimal"), StyleSpec("railway", "Railway"), StyleSpec("numerals", "Numerals")),
+    styles = listOf(StyleSpec("dots", "Dots"), StyleSpec("railway", "Railway"), StyleSpec("numerals", "Numerals")),
     options = listOf(
-        OptionSpec.Toggle("seconds", "Second hand", true),
+        OptionSpec.Toggle("seconds", "Second hand, except in Pixel", true),
         OptionSpec.Choice("beside", "Next to the dial when there is room", listOf("date" to "Date", "time" to "Time", "none" to "Nothing"), "date"),
     ),
     refresh = Refresh.Daily,
@@ -65,7 +68,6 @@ val clockAnalogSpec = WidgetSpec(
     val x = dial.centerX()
     val y = dial.centerY()
     when (style) {
-        "minimal" -> minimal(x, y, r, sec)
         "railway" -> railway(x, y, r, sec)
         "numerals" -> numerals(x, y, r, sec)
         else -> dots(x, y, r, sec)
@@ -103,10 +105,7 @@ val clockAnalogSpec = WidgetSpec(
 /** A hand along the 12 o'clock axis, from [from] to [to] units out (negative is a tail behind the pivot). */
 private fun Scene.hand(from: Float, to: Float, width: Float, color: Int, round: Boolean = true) = line(0f, -from, 0f, -to, width, color, round)
 
-/**
- * A hand made of marks in the grid looks: [lanes] rows of dots, or a square-ended bar in pixels. It turns as a picture,
- * so it is only ever straight. In the smooth look it is a rounded bar.
- */
+/** A hand made of [lanes] rows of dots, or a rounded bar in the smooth look. It turns as a picture, so it is only ever straight. */
 private fun Scene.dotHand(from: Float, to: Float, width: Float, color: Int, lanes: Int = 1) {
     if (!dotted) { hand(from, to, width, color); return }
     val dot = width / lanes
@@ -142,23 +141,34 @@ private fun Scene.blockTick(x: Float, y: Float, hour: Int, out: Float, cell: Flo
     marks(FloatArray(6) { if (it % 2 == 0) x + (cx - sx * (it / 2)) * cell else y + (cy - sy * (it / 2)) * cell }, 6, cell * 2, color)
 }
 
-/** The pivot. A turning square reads as a pixel; a turning stepped disc would read as a cog. */
-private fun Scene.pivot(r: Float, color: Int) = marks(floatArrayOf(0f, 0f), 2, r * if (blocky) 1.8f else 2f, color)
+private fun Scene.pivot(r: Float, color: Int) = marks(floatArrayOf(0f, 0f), 2, r * 2, color)
 
-private fun Scene.minimal(x: Float, y: Float, r: Float, sec: Boolean) {
-    val m = max(r * 0.056f, 3f)
-    marks(floatArrayOf(crisp(x), crisp(y - r * 0.86f)), 2, m, c.faint)
-    analog(x, y, r,
-        second = if (sec) ({
-            if (dotted) dotHand(-r * 0.16f, r * 0.84f, max(r * 0.03f, 1.6f), c.pop) else hand(-r * 0.16f, r * 0.84f, max(r * 0.02f, 1.2f), c.pop)
-            pivot(r * 0.05f, c.pop)
-        }) else null,
-        minute = {
-            dotHand(0f, r * 0.76f, max(r * 0.055f, 2.4f), c.text)
-            if (!sec) pivot(r * 0.055f, c.pop)
-        },
-        hour = { dotHand(0f, r * 0.46f, max(r * 0.085f, 3.4f), c.text) },
-    )
+/**
+ * Hands in pixels, set on one grid and moved once a minute. Turned as a picture they would have slanted edges, which no
+ * pixel has. [minute], [hour] and [tail] are lengths, [hub] is the colour of the pivot.
+ */
+internal fun Scene.stepHands(x: Float, y: Float, r: Float, at: ZonedDateTime, minute: Float, hour: Float, tail: Float = 0f, ink: Int = c.text, hub: Int = c.pop, share: Float = 0.034f) {
+    staleAfter(Refresh.Minute)
+    val cell = crisp(r * share).coerceAtLeast(1 / u)
+    val x0 = crisp(x)
+    val y0 = crisp(y)
+    fun hand(turn: Float, length: Float, n: Int) {
+        val dx = sin(turn * 2 * PI).toFloat()
+        val dy = -cos(turn * 2 * PI).toFloat()
+        val steep = abs(dy) >= abs(dx)
+        val main = if (steep) dy else dx
+        val slope = (if (steep) dx else dy) / abs(main)
+        val way = if (main > 0) 1 else -1
+        // One slice of [n] cells for each step along the longer side.
+        for (k in -(tail * abs(main) / cell).roundToInt() until (length * abs(main) / cell).roundToInt()) {
+            val from = ((k + 0.5f) * slope - n / 2f).roundToInt() * cell
+            val near = min(k * way, (k + 1) * way) * cell
+            rect(if (steep) RectF(x0 + from, y0 + near, x0 + from + n * cell, y0 + near + cell) else RectF(x0 + near, y0 + from, x0 + near + cell, y0 + from + n * cell), ink)
+        }
+    }
+    hand((at.hour % 12 + at.minute / 60f) / 12, hour, 4)
+    hand(at.minute / 60f, minute, 2)
+    rect(RectF(x0 - cell, y0 - cell, x0 + cell, y0 + cell), hub)
 }
 
 /**
@@ -192,6 +202,7 @@ private fun Scene.dots(x: Float, y: Float, r: Float, sec: Boolean) {
         for (i in 0 until 12) { val (px, py) = polar(x, y, ring - gap * 1.55f, i * 30f); hours[i * 2] = if (blocky) crisp(px) else px; hours[i * 2 + 1] = if (blocky) crisp(py) else py }
         marks(hours, 24, if (blocky) crisp(size * 0.7f) else size * 0.7f, c.dim)
     }
+    if (blocky) { stepHands(x, y, r, d.now, r * 0.64f, r * 0.4f); return }
     analog(x, y, r,
         second = if (sec) ({ marks(floatArrayOf(0f, -ring), 2, min(size * 1.45f, (r - ring) * 1.9f), c.pop) }) else null,
         minute = {
@@ -221,14 +232,15 @@ private fun Scene.railway(x: Float, y: Float, r: Float, sec: Boolean) {
             else tick(x, y, i * 6f, out - r * 0.062f, out, max(r * 0.024f, 1f), c.text)
         }
     }
+    if (blocky) { stepHands(x, y, r, d.now, r * 0.84f, r * 0.54f, r * 0.18f, share = 0.04f); return }
     analog(x, y, r,
         second = if (sec) ({
             if (dotted) dotHand(-r * 0.26f, r * 0.6f, max(r * 0.036f, 1.6f), c.pop) else hand(-r * 0.26f, r * 0.6f, max(r * 0.026f, 1.3f), c.pop, false)
-            marks(floatArrayOf(0f, -r * 0.6f), 2, r * if (blocky) 0.15f else 0.176f, c.pop)
+            marks(floatArrayOf(0f, -r * 0.6f), 2, r * 0.176f, c.pop)
             pivot(r * 0.04f, c.pop)
         }) else null,
-        minute = { if (dotted) dotHand(-r * 0.18f, r * 0.84f, max(r * 0.09f, 3f), c.text, 2) else if (blocky) hand(-r * 0.2f, r * 0.86f, r * 0.08f, c.text) else taper(r * 0.2f, r * 0.86f, r * 0.09f, r * 0.07f, c.text) },
-        hour = { if (dotted) dotHand(-r * 0.18f, r * 0.54f, max(r * 0.135f, 4f), c.text, 3) else if (blocky) hand(-r * 0.2f, r * 0.56f, r * 0.12f, c.text) else taper(r * 0.2f, r * 0.56f, r * 0.12f, r * 0.1f, c.text) },
+        minute = { if (dotted) dotHand(-r * 0.18f, r * 0.84f, max(r * 0.09f, 3f), c.text, 2) else taper(r * 0.2f, r * 0.86f, r * 0.09f, r * 0.07f, c.text) },
+        hour = { if (dotted) dotHand(-r * 0.18f, r * 0.54f, max(r * 0.135f, 4f), c.text, 3) else taper(r * 0.2f, r * 0.56f, r * 0.12f, r * 0.1f, c.text) },
     )
 }
 
@@ -246,6 +258,7 @@ private fun Scene.numerals(x: Float, y: Float, r: Float, sec: Boolean) {
             else tick(x, y, i * 30f, r * 0.8f, r * 0.88f, max(r * 0.024f, 1.2f), c.faint)
         }
     }
+    if (blocky) { stepHands(x, y, r, d.now, free, free * 0.62f); return }
     analog(x, y, r,
         second = if (sec) ({
             if (dotted) dotHand(-r * 0.14f, free, max(r * 0.03f, 1.6f), c.pop) else hand(-r * 0.14f, free, max(r * 0.018f, 1.2f), c.pop)

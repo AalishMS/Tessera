@@ -25,32 +25,33 @@ private fun Scene.live(t: String): String {
         .replace("{time}", format(hourPattern("HH:mm", "h:mm"))).replace("{battery}", "${d.battery?.level ?: 0}%")
 }
 
-/** Your own words, as an LED sign or as bare lettering. */
+/** Your own words as an LED sign. */
 val wordsSpec = WidgetSpec(
     id = "words", name = "Lettering", category = Category.Personal,
     blurb = "Your own words on an LED sign. They can hold live values.",
     cols = 3, rows = 2,
-    styles = listOf(StyleSpec("board", "Board"), StyleSpec("plain", "Plain")),
+    styles = listOf(StyleSpec("board", "Board")),
     options = listOf(
         OptionSpec.Text("text", "Words", "Good things take {day}", HINT, 2),
         OptionSpec.Choice("side", "Align", listOf("start" to "Left", "center" to "Center", "end" to "Right"), "start"),
         OptionSpec.Choice("hot", "In color", listOf("end" to "End mark", "first" to "First word", "last" to "Last word", "none" to "Nothing"), "end"),
     ),
     needs = setOf(Need.Battery), refresh = Refresh.Quarter,
-    // Lettering sits on the wallpaper; a sign needs its panel.
-    defaults = { it.copy(backdrop = if (it.style == "plain") Backdrop.Clear else Backdrop.Black, weight = 700) },
+    // A sign needs its panel.
+    defaults = { it.copy(backdrop = Backdrop.Black, weight = 700) },
 ) {
     val t = live(cfg.opt("text", "Good things take {day}")).ifBlank { "Tap to write" }.trim()
     description = t
     tap(RectF(0f, 0f, w, h), Action.Edit, cfg.corner)
     val al = when (cfg.opt("side", "start")) { "center" -> Align.Center; "end" -> Align.End; else -> Align.Start }
     val hot = cfg.opt("hot", "end")
-    if (style == "plain") plain(t, al, hot) else board(t, al, hot)
+    board(t, al, hot)
 }
 
+/** The words without a lattice, for widgets too small to hold them in cells and for scripts that cannot be read in them. */
 private fun Scene.plain(t: String, al: Align, hot: String) {
     val a = area
-    val set = setWords(if (hot == "end" && t.last() !in ".!?") "$t." else t, a.width(), a.height(), 11f, 130f, 700)
+    val set = setWords(if (hot == "end" && t.last() !in ".!?") "$t." else t, a.width(), a.height(), if (w < 90) 8.5f else 11f, 130f, 700)
     drawWords(set, a, a.centerY() - set.height / 2, align = al, weight = 700) { l, i, n ->
         when (hot) {
             "end" -> set.isEnd(l, i, n)
@@ -79,6 +80,7 @@ private class Reader(s: Scene) {
     private val font = if (s.blocky) CellReader(s, "pixel", 400) else CellReader(s, "dot", 600)
     private val seen = HashMap<String, Cells>()
     val space = font.advance(" ")
+    fun knows(t: String) = font.knows(t)
     fun read(t: String): Cells = seen.getOrPut(t) { Cells(font.read(t, CAP, TAIL)) }
 }
 
@@ -94,21 +96,22 @@ internal fun Scene.letter(t: String): Sprite? {
 /** One lattice of cells with the words lit in it, in the largest cells that let every word fit. */
 private fun Scene.board(t: String, al: Align, hot: String) {
     val reader = Reader(this)
+    if (!reader.knows(t)) { plain(t, al, hot); return }
     val words = t.split(' ', '\n').filter { it.isNotEmpty() }
     val lastIndex = words.lastIndex
     // With no end mark of its own, the text gets a square one, two cells wide.
     val stop = hot == "end" && words.last().last() !in ".!?"
     fun len(i: Int) = reader.read(words[i]).w - 1 + if (i == lastIndex && stop) 3 else 0
-    val edge = 2
+    val edge = 3
     val all = RectF(0f, 0f, w, h)
 
-    /** Word ranges per line, or null when a word is wider than the board. [force] keeps going regardless. */
-    fun wrap(cols: Int, force: Boolean = false): List<IntRange>? {
+    /** Word ranges per line, or null when a word is wider than the board. */
+    fun wrap(cols: Int): List<IntRange>? {
         val out = ArrayList<IntRange>()
         var from = 0; var used = 0
         for (i in words.indices) {
             val need = len(i)
-            if (need > cols && !force) return null
+            if (need > cols) return null
             if (i > from && used + 1 + reader.space + need > cols) { out += from until i; from = i; used = need }
             else used = if (i == from) need else used + 1 + reader.space + need
         }
@@ -151,19 +154,21 @@ private fun Scene.board(t: String, al: Align, hot: String) {
         val room = max(1, (rows - edge * 2 + LEAD - CAP) / LEAD)
         val last = px <= small
         val fit = wrap(free)?.takeIf { it.size <= room }
-        // As few lines as they need, but as even as they go. When even the smallest cells are too large, the end is cut.
-        val lines = if (fit != null) (free * 2 / 5..free).firstNotNullOf { n -> wrap(n)?.takeIf { it.size == fit.size } } else if (last) wrap(free, true)!!.take(room) else null
+        // As few lines as they need, but as even as they go.
+        val lines = if (fit != null) (free * 2 / 5..free).firstNotNullOf { n -> wrap(n)?.takeIf { it.size == fit.size } } else null
+        if (last && lines == null) { plain(t, al, hot); return }
         if (lines != null) {
             val shape = panelOutline(inset(all, p * 0.5f))
             val color = set(lines, cols, rows, px < 4f)
             val inside = Inside(shape)
             val x0 = cx - (cols - 1) * p / 2; val y0 = cy - (rows - 1) * p / 2
             // Rounded corners must not bite into a letter.
-            if (last || color.indices.all { color[it] == 0 || inside.fits(x0 + it % cols * p, y0 + it / cols * p, p * 0.42f) }) {
+            if (color.indices.all { color[it] == 0 || inside.fits(x0 + it % cols * p, y0 + it / cols * p, p * 0.42f) }) {
                 // Cells this small would blur into a grey sheet, so only the letters are drawn.
                 display(all, shape, p, cols, rows, if (px < 4f) 0 else unlit) { i, j, _, _ -> color[j * cols + i] }
                 return
             }
+            if (last) { plain(t, al, hot); return }
         }
         px--
     }

@@ -35,6 +35,8 @@ val weatherSpec = WidgetSpec(
     description = "${wx.place}, ${deg(wx.temp)}, ${wx.sky.label.lowercase()}"
     tapAll(Action.Page("weather"))
     when {
+        w < 110 && h < 150 && style == "big" -> bigSmall(wx)
+        w < 110 && h < 150 && style == "hours" -> hoursSmall(wx)
         w < 110 -> wxSmall(wx)
         h < 112 -> when (style) { "big" -> bigRow(wx); "hours" -> hoursRow(wx); else -> iconRow(wx) }
         else -> when (style) { "big" -> bigCard(wx); "hours" -> hoursCard(wx); else -> iconCard(wx) }
@@ -124,7 +126,7 @@ private fun Scene.matrixStack(wx: WeatherInfo, r: RectF, large: Boolean): Float 
     val cell = cellFor(r.width(), r.height(), max(if (large) 23f else 13f, tw), (if (large) 19f else 11f) + gap + th)
     val total = (sp.h + gap + th) * cell
     val top = r.top + (r.height() - total) / 2
-    spriteAt(sp, r.centerX() - sp.w * cell / 2, top, cell)
+    spriteAt(sp, r.centerX() - sp.w * cell / 2, top, cell, skyPop(wx.sky))
     text(t, r.centerX() + if (large) 0f else measure("°", sizeForCell(cell), 500, Voice.Display) / 4, top + total, sizeForCell(cell), align = Align.Center, voice = Voice.Display)
     return top + total
 }
@@ -159,6 +161,37 @@ internal fun Scene.wxSmall(wx: WeatherInfo) {
     }
 }
 
+/** One cell of the big number: the temperature as large as it goes, over today's high and low. */
+private fun Scene.bigSmall(wx: WeatherInfo) {
+    val a = box
+    val foot = if (a.height() >= 44) 21f else 0f
+    val size = fit(deg(wx.temp), a.width() * if (grainy) 1f else 0.92f, a.height() - foot, 600)
+    val dh = digitH(size, 600)
+    val top = cy - (dh + foot) / 2
+    temp(wx.temp, cx, top + dh / 2, size, align = Align.Center, weight = 600)
+    if (foot == 0f) return
+    val fs = 12.5f
+    if (hiLoWidth(wx, fs) <= a.width()) { hiLo(wx, cx, top + dh + foot, fs, Align.Center); return }
+    val hi = deg(wx.hi())
+    val lo = deg(wx.lo())
+    val l = cx - (measure(hi, fs, 600) + 6 + measure(lo, fs, 600)) / 2
+    text(hi, l, top + dh + foot, fs, c.text, weight = 600)
+    text(lo, l + measure(hi, fs, 600) + 6, top + dh + foot, fs, c.dim, weight = 600)
+}
+
+/** One cell of the hours: the temperature now, over the next few as columns. */
+private fun Scene.hoursSmall(wx: WeatherInfo) {
+    val a = box
+    val t = deg(wx.temp)
+    if (a.height() < 50) { hourColumns(wx, a); return }
+    // Columns this few say nothing about the day.
+    if (a.width() < 56) { bigSmall(wx); return }
+    val size = fit(t, a.width(), a.height() * 0.32f, 600)
+    val dh = digitH(size, 600)
+    temp(wx.temp, cx, a.top + dh / 2, size, align = Align.Center, weight = 600)
+    hourColumns(wx, RectF(a.left, a.top + dh + 8, a.right, a.bottom))
+}
+
 // ---- Sky: the picture as large as the panel allows, and one temperature ----------------------------------------------
 
 private fun Scene.iconCard(wx: WeatherInfo) {
@@ -171,7 +204,7 @@ private fun Scene.iconCard(wx: WeatherInfo) {
             val sp = skySprite(wx.sky, wx.day, true)
             val (tw, th) = cells(t)
             val cell = cellFor(a.width(), a.height(), 23f + 2.5f + tw, 21f)
-            spriteAt(sp, a.left, a.centerY() - sp.h * cell / 2, cell)
+            spriteAt(sp, a.left, a.centerY() - sp.h * cell / 2, cell, skyPop(wx.sky))
             val size = sizeForCell(cell)
             val ls = snug(wx.sky.label, a.width() - sp.w * cell - 16, 14f, 600)
             val x = a.right - max(tw * cell, measure(wx.sky.label, ls, 600))
@@ -217,7 +250,7 @@ private fun Scene.iconRow(wx: WeatherInfo) {
         val sp = skySprite(wx.sky, wx.day, large)
         val (tw, th) = cells(t)
         val cell = cellFor(a.width(), a.height(), sp.w + 3f + tw, if (large) 21f else 11f)
-        spriteAt(sp, a.left, cy - sp.h * cell / 2, cell)
+        spriteAt(sp, a.left, cy - sp.h * cell / 2, cell, skyPop(wx.sky))
         text(t, a.right - tw * cell, cy + th * cell / 2, sizeForCell(cell), voice = Voice.Display)
         end = sp.w * cell
         if (!roomy) return
@@ -250,14 +283,14 @@ private fun Scene.bigCard(wx: WeatherInfo) {
         val zone = RectF(a.left, a.top + if (place) 24f else 0f, a.right, bottom - 28)
         if (place) placeRow(wx, a.left, a.top + 11, a.width() * 0.6f, refresh = true)
         if (onGrid) {
-            val sp = skySprite(wx.sky, wx.day, false)
+            val sp = skySprite(wx.sky, wx.day, true)
             val (tw, th) = cells(t)
-            val cell = cellFor(zone.width(), zone.height(), tw + 3f + 13f, th)
+            val cell = cellFor(zone.width(), zone.height(), tw + 3f + 11.5f, th)
             val base = zone.centerY() + th * cell / 2
             text(t, a.left, base, sizeForCell(cell), voice = Voice.Display)
-            // The small sky in cells as big as the digits' own, standing on the same line.
-            val sc = if (sp.h * cell <= base - a.top) cell else cellFor(13f * cell, base - a.top, 13f, 11f)
-            spriteAt(sp, a.right - sp.w * sc, base - sp.h * sc, sc)
+            // The sky in cells half as big as the digits' own, standing on the same line.
+            val sc = min(crisp(cell / 2), cellFor(11.5f * cell, base - a.top, 23f, 19f))
+            spriteAt(sp, a.right - sp.w * sc, base - sp.h * sc, sc, skyPop(wx.sky))
         } else {
             val size = fit(t, a.width() * 0.58f, zone.height(), 500)
             temp(wx.temp, a.left - size * 0.045f, zone.centerY(), size)
@@ -275,7 +308,7 @@ private fun Scene.bigCard(wx: WeatherInfo) {
             // Half the digits' pitch, so the two still belong together.
             val sp = skySprite(wx.sky, wx.day, true)
             val cell = crisp(textCell(size) / 2).coerceAtMost(cellFor(isz, isz, 23f, 21f))
-            spriteAt(sp, a.right - sp.w * cell, a.top, cell)
+            spriteAt(sp, a.right - sp.w * cell, a.top, cell, skyPop(wx.sky))
             skyBottom = a.top + sp.h * cell
         } else skyIcon(wx.sky, wx.day, a.right - isz / 2 + isz * 0.02f, a.top + isz / 2 - isz * 0.08f, isz)
         if (place) placeRow(wx, a.left, a.top + 11, a.width() - isz - 6, refresh = a.width() >= 180)
@@ -298,9 +331,10 @@ private fun Scene.bigRow(wx: WeatherInfo) {
     val tw = temp(wx.temp, a.left - if (onGrid) 0f else size * 0.04f, cy, size)
     var right = a.right
     if (onGrid) {
-        val sp = skySprite(wx.sky, wx.day, false)
-        val cell = min(textCell(size), cellFor(a.width() - tw - 10, a.height(), sp.w.toFloat(), sp.h.toFloat()))
-        spriteAt(sp, a.right - sp.w * cell, cy - sp.h * cell / 2, cell)
+        val large = textCell(size) * u >= 5f
+        val sp = skySprite(wx.sky, wx.day, large)
+        val cell = min(if (large) crisp(textCell(size) / 2) else textCell(size), cellFor(a.width() - tw - 10, a.height(), sp.w.toFloat(), sp.h.toFloat()))
+        spriteAt(sp, a.right - sp.w * cell, cy - sp.h * cell / 2, cell, skyPop(wx.sky))
         right -= sp.w * cell
     } else {
         val isz = minOf(a.height(), 68f, a.width() - tw - 8)
@@ -389,7 +423,7 @@ private fun Scene.hoursCard(wx: WeatherInfo) {
         val isz = minOf(headH, 42f, a.width() - tw - 10)
         if (grainy) skySprite(wx.sky, wx.day, false).let { sp ->
             val cell = cellFor(isz, digitH(size), 13f, 10f)
-            spriteAt(sp, a.right - sp.w * cell, a.top + digitH(size) - sp.h * cell, cell, pop = c.dim)
+            spriteAt(sp, a.right - sp.w * cell, a.top + digitH(size) - sp.h * cell, cell, quietPop(wx.sky))
         } else skyQuiet(wx.sky, wx.day, a.right - isz / 2, mid, isz)
     }
     val top = a.top + digitH(size) + min(18f, a.height() * 0.09f)

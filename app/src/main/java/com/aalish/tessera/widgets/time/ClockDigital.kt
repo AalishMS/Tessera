@@ -29,9 +29,9 @@ private const val T12 = "h:mm"
 /** The flagship clock. */
 val clockDigitalSpec = WidgetSpec(
     id = "clock_digital", name = "Digital clock", category = Category.Time,
-    blurb = "The time, set large: on one line, stacked, in two weights, or on a dot-matrix board.",
+    blurb = "The time, set large: on one line, stacked, or on a dot-matrix board.",
     cols = 4, rows = 2,
-    styles = listOf(StyleSpec("line", "Classic"), StyleSpec("board", "Board"), StyleSpec("stack", "Stacked"), StyleSpec("duo", "Two-tone")),
+    styles = listOf(StyleSpec("line", "Classic"), StyleSpec("board", "Board"), StyleSpec("stack", "Stacked")),
     options = listOf(
         OptionSpec.Toggle("date", "Show the date", true),
         OptionSpec.Choice("accent_on", "Pop color on", listOf("auto" to "Automatic", "minutes" to "Minutes", "ones" to "Every 1", "colon" to "Colon", "none" to "Nothing"), "auto"),
@@ -42,10 +42,10 @@ val clockDigitalSpec = WidgetSpec(
     val date = cfg.flag("date", true)
     whole(Action.Alarms)
     when {
-        style == "board" -> board(date)
+        // Some languages have digits that a grid font lacks.
+        style == "board" && cellText(format("HH:mm"), blocky) != null -> board(date)
         w < 100 || h < 60 || (s < 100 && !wide) -> mini()
         style == "stack" -> stack(date)
-        style == "duo" -> duo(date)
         else -> classic(date)
     }
 }
@@ -122,22 +122,16 @@ private fun Scene.stacked(x: Float, top: Float, size: Float, align: Align, wH: I
 /** One cell: hours over minutes, or a single line when the cell is wide. */
 private fun Scene.mini() {
     val a = area
-    val wt = when (style) { "line" -> 500; "duo" -> 900; else -> 700 }
+    val wt = if (style == "line") 500 else 700
     val across = aspect > if (style == "stack") 1.5f else 1.15f
-    if (style == "duo" && grainy) { duoCells(a, !across); return }
     if (across) {
-        if (style == "duo") {
-            val p = pairFit(a.width(), a.height() * 0.8f, 900, 300)
-            pairDraw(p, cx - p.width / 2, cy, 900, 300)
-            return
-        }
         val size = fitClock(hourPattern(T24, T12), a.width(), a.height() * 0.8f, wt)
         time(cx, cy + digitH(size, wt) / 2, size, Align.Center, wt)
         return
     }
     val gap = lead(wt, 0.22f)
     val size = fitClock(H24, a.width(), a.height() / (2 + gap), wt)
-    stacked(cx, cy - digitH(size, wt) * (2 + gap) / 2, size, Align.Center, wt, if (style == "duo") 300 else wt, popOn(false), gap)
+    stacked(cx, cy - digitH(size, wt) * (2 + gap) / 2, size, Align.Center, wt, wt, popOn(false), gap)
 }
 
 /** Hours and minutes on one baseline with no colon, each with its own weight. */
@@ -216,8 +210,10 @@ private fun Scene.stack(date: Boolean) {
     stacked(if (side) a.left - (if (grainy) 0f else size * 0.03f) else cx, top, size, if (side) Align.Start else Align.Center, wt, wt, popOn(false), gap)
     if (side) {
         val tw = clockWidth(H24, size, wt)
-        val l = dateFit(a.width() - tw - 18, 24f, 15f)
-        dateDraw(l, a.right, top + dh * (2 + gap) - l.height, Align.End)
+        // The date stands beside the minutes, on the same floor.
+        val left = a.left + tw + (w * 0.05f).coerceIn(12f, 22f)
+        val l = dateFit(a.right - left, (h * 0.21f).coerceIn(22f, 44f), (h * 0.1f).coerceIn(14f, 20f))
+        dateDraw(l, left, top + dh * (2 + gap) - l.height, Align.Start)
         calendarTap(RectF(a.left + tw + 10, cy, w, h))
     } else if (below) {
         val ds = clockSize("EEE d MMM", a.width(), 15f, 500, Voice.Label)
@@ -247,9 +243,17 @@ private fun Scene.classic(date: Boolean) {
         // Too narrow for the time to fill the height, so the date takes the top and the time the bottom.
         val size = fitClock(tp, a.width(), a.height() * 0.5f, wt)
         val dh = digitH(size, wt)
-        time(a.left - size * nudge, a.bottom, size, Align.Start, wt)
         val l = dateFit(a.width() - 2, (s * 0.13f).coerceIn(18f, 30f), (s * 0.085f).coerceIn(13.5f, 18f))
         dateDraw(l, a.left + 1, a.top + 2, Align.Start)
+        if (dh < a.height() * 0.22f) {
+            // One line would leave most of a tall panel empty, so the minutes go under the hours.
+            val gap = lead(wt, 0.2f)
+            val big = fitClock(H24, a.width(), (a.height() - l.height - 22) / (2 + gap), wt)
+            stacked(a.left - big * nudge, a.bottom - digitH(big, wt) * (2 + gap), big, Align.Start, wt, wt, popOn(false), gap)
+            calendarTap(RectF(0f, 0f, w, a.top + l.height + 12))
+            return
+        }
+        time(a.left - size * nudge, a.bottom, size, Align.Start, wt)
         if (!d.use24h && a.bottom - dh - 14 > a.top + l.height + 20) clock("", "a", a.left + 1, a.bottom - dh - 9, 13f, c.dim, Align.Start, 600, Voice.Label)
         calendarTap(RectF(0f, 0f, w, a.top + l.height + 12))
         return
@@ -268,91 +272,6 @@ private fun Scene.classic(date: Boolean) {
     clock(p, p, a.left + 1, y, min(ds, clockSize(p, a.width() - ampm - 2, ds, 500, Voice.Label)), c.dim, Align.Start, 500, Voice.Label)
     if (!d.use24h) clock("", "a", a.right, y, ds, c.dim, Align.End, 600, Voice.Label)
     calendarTap(RectF(0f, top + dh + 4, w, h))
-}
-
-// ---- duo -----------------------------------------------------------------------------------------------------------
-
-/**
- * A grid font has no thin weight, but its marks can be small: heavy hours and light minutes lie on the same grid.
- * Returns the box that was drawn.
- */
-private fun Scene.duoCells(r: RectF, stacked: Boolean, left: Boolean = false): RectF {
-    staleAfter(Refresh.Minute)
-    val heavy = blocky
-    val tall = if (heavy) HEAVY_ROWS else LIGHT_ROWS
-    val hh = cellText(format(hourPattern(H24, H12)), heavy)!!
-    val mm = cellText(format("mm"), heavy)!!
-    val one = cellText("00", heavy)!!.cols
-    val cols = if (stacked) one else one * 2 + 3
-    val rows = if (stacked) tall * 2 + 3 else tall
-    val p = max(floor(min(r.width() / cols, r.height() / rows) * u) / u, 1 / u)
-    // Side by side the numbers take the room they need; stacked they share a middle.
-    val wide = if (stacked) cols else hh.cols + 3 + mm.cols
-    val x = if (left) r.left else r.centerX() - wide * p / 2
-    val y = r.centerY() - rows * p / 2
-    val on = popOn(false)
-    val base = y + tall * p
-    val mx = if (stacked) x else x + (hh.cols + 3) * p
-    val mb = if (stacked) base + (tall + 3) * p else base
-    fun ones(t: String): (Int) -> Boolean = { on == Pop.Ones && t[it] == '1' }
-    cells(hh, if (stacked) x + (one - hh.cols) * p / 2 else x, base, p, c.text, if (blocky) 1f else 0.94f, ones(format(hourPattern(H24, H12))))
-    cells(mm, if (stacked) mx + (one - mm.cols) * p / 2 else mx, mb, p, if (on == Pop.Minutes) c.pop else c.text, if (blocky) 0.5f else 0.44f, ones(format("mm")))
-    if (on == Pop.Colon) {
-        if (stacked) lyingColon(x + one * p / 2, base + 1.5f * p, 0f, p)
-        else (x + (hh.cols + 1.5f) * p).let { marks(floatArrayOf(it, y + (tall / 2 - 1.5f) * p, it, y + (tall / 2 + 1.5f) * p), 4, p * MARK, c.pop) }
-    }
-    return RectF(x, y, x + wide * p, y + rows * p)
-}
-
-private fun Scene.duo(date: Boolean) {
-    val a = area
-    if (strip) {
-        val showDate = date && w > 250
-        val room = RectF(a.left, cy - a.height() * 0.42f, if (showDate) a.left + a.width() * 0.56f else a.right, cy + a.height() * 0.42f)
-        if (grainy) {
-            val box = duoCells(room, false, showDate)
-            if (showDate) stripDate(box.right + 14)
-            return
-        }
-        val p = pairFit(room.width(), room.height(), 900, 300)
-        val left = if (showDate) a.left else cx - p.width / 2
-        pairDraw(p, left, cy, 900, 300)
-        if (showDate) stripDate(left + p.width + 14)
-        return
-    }
-    val showDate = date && h >= 150
-    val ds = 14f
-    val dateH = if (showDate) digitH(ds, 500, Voice.Label) + ds * 1.2f else 0f
-    if (aspect < 1.3f) {
-        if (grainy) duoCells(RectF(a.left, a.top, a.right, a.bottom - dateH), true)
-        else {
-            val gap = 0.2f
-            val size = fitClock(H24, a.width(), (a.height() - dateH) / (2 + gap), 900)
-            stacked(cx, a.top + (a.height() - dateH - digitH(size, 900) * (2 + gap)) / 2, size, Align.Center, 900, 300, popOn(false), gap)
-        }
-        if (showDate) {
-            clock("EEE d MMM", "EEE d MMM", cx, a.bottom, clockSize("EEE d MMM", a.width(), ds, 500, Voice.Label), c.dim, Align.Center, 500, Voice.Label)
-            calendarTap(RectF(0f, a.bottom - 26, w, h))
-        }
-        return
-    }
-    val left: Float
-    val base: Float
-    if (grainy) {
-        val box = duoCells(RectF(a.left, a.top, a.right, a.bottom - dateH), false, true)
-        left = box.left; base = box.bottom
-    } else {
-        val p = pairFit(a.width(), a.height() - dateH, 900, 300)
-        val dh = digitH(p.size, 900)
-        left = a.left
-        base = a.top + (a.height() - dateH - dh) / 2 + dh
-        pairDraw(p, left, base - dh / 2, 900, 300)
-    }
-    if (showDate) {
-        val pt = if (clockWidth("EEEE d MMMM", ds, 500, Voice.Label) <= a.width()) "EEEE d MMMM" else "EEE d MMM"
-        clock(pt, pt, left + 1, base + dateH, ds, c.dim, Align.Start, 500, Voice.Label)
-        calendarTap(RectF(0f, base + 4, w, h))
-    }
 }
 
 // ---- board ---------------------------------------------------------------------------------------------------------

@@ -20,7 +20,8 @@ val noteSpec = WidgetSpec(
     val t = cfg.opt("text", "Buy oranges. Ring Dad. Take the long way home.").ifBlank { "Tap to write" }
     description = t
     val a = area
-    val set = setWords(t, a.width(), a.height(), 11f, 72f)
+    // One cell is narrower than most long words, and a smaller word beats a cut one.
+    val set = setWords(t, a.width(), a.height(), if (w < 90) 8.5f else 11f, 72f)
     // A note starts at the top like handwriting, unless it is a single line in a shallow strip.
     drawWords(set, a, if (set.lines.size == 1 || h < 110) a.centerY() - set.height / 2 else a.top + set.cap * 0.1f) { l, i, n -> set.isEnd(l, i, n) }
     tap(RectF(0f, 0f, w, h), Action.Edit, cfg.corner)

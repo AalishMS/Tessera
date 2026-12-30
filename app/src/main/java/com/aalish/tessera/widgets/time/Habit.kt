@@ -146,10 +146,10 @@ private fun Scene.heat(hb: Habit, r: RectF, popToday: Boolean = true) {
 private val TICKED = Sprite(
     "...#####...",
     "..#######..",
-    ".########..",
-    "########..#",
+    ".#########.",
+    "########.##",
     "#######..##",
-    "#..###..###",
+    "##.###..###",
     "##..#..####",
     "###...#####",
     ".###.#####.",
@@ -193,15 +193,21 @@ private fun Scene.countedWeek(hb: Habit, r: RectF) {
     val dd = min((r.width() - 8f * 6) / 7, 40f)
     val step = (r.width() - dd) / 6
     for (i in 0 until 7) dayMark(hb, d.today.minusDays((6 - i).toLong()), r.left + dd / 2 + step * i, r.bottom - 16 - dd / 2, dd)
-    val zone = r.height() - 16 - dd - 18
-    val ns = fit("${hb.streak}", r.width() * 0.5f, zone, 700)
-    val nw = text("${hb.streak}", r.left, r.top + (zone + digitH(ns, 700)) / 2, ns, c.text, Align.Start, 700, Voice.Display)
-    text("${plural(hb.streak, "day")} in a row", r.left + nw + 10, r.top + (zone + digitH(ns, 700)) / 2, 13.5f, c.dim, maxW = r.width() - nw - 10)
+    streak(hb, RectF(r.left, r.top, r.right, r.bottom - 16 - dd - 18))
+}
+
+/** Days in a row as a large number in the middle of [r]'s height, with the words after it. */
+private fun Scene.streak(hb: Habit, r: RectF) {
+    val ns = fit("${hb.streak}", r.width() * 0.5f, min(r.height(), 84f), 700)
+    val base = r.centerY() + digitH(ns, 700) / 2
+    val nw = text("${hb.streak}", r.left, base, ns, c.text, Align.Start, 700, Voice.Display)
+    val days = plural(hb.streak, "day")
+    text(if (measure("$days in a row", 13.5f) <= r.width() - nw - 10) "$days in a row" else days, r.left + nw + 10, base, 13.5f, c.dim, maxW = r.width() - nw - 10)
 }
 
 /**
  * The last seven days as circles, today last: one row when the widget is wide, and two rows of four when it
- * is not, with the streak taking the eighth place.
+ * is not, with the streak above them or, when there is no height for that, in the eighth place.
  */
 private fun Scene.sevenDays(hb: Habit, r: RectF) {
     val today = d.today
@@ -218,8 +224,11 @@ private fun Scene.sevenDays(hb: Habit, r: RectF) {
     val stepX = (r.width() - dd) / 3
     val bh = dd + 17
     val gap = min(r.height() - bh * 2, 18f)
-    val top = r.top + (r.height() - bh * 2 - gap) / 2
+    val over = r.height() - bh * 2 - gap - 16
+    val counted = over >= 24
+    val top = if (counted) r.bottom - bh * 2 - gap else r.top + (r.height() - bh * 2 - gap) / 2
     for (i in 0 until 7) dayMark(hb, today.minusDays((6 - i).toLong()), r.left + dd / 2 + stepX * (i % 4), top + (bh + gap) * (i / 4) + dd / 2, dd)
+    if (counted) { streak(hb, RectF(r.left, r.top, r.right, r.top + over)); return }
     // The eighth place holds the streak.
     val x = r.left + dd / 2 + stepX * 3
     val y = top + bh + gap + dd / 2

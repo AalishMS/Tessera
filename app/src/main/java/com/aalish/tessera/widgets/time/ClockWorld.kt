@@ -4,6 +4,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import com.aalish.tessera.core.color.tone
 import com.aalish.tessera.core.draw.Align
+import com.aalish.tessera.core.draw.Fonts
 import com.aalish.tessera.core.draw.MARK
 import com.aalish.tessera.core.draw.Scene
 import com.aalish.tessera.core.draw.Shapes
@@ -171,9 +172,11 @@ private fun Scene.rows(cities: List<City>, near: City?) {
         val qs = 12f * min(k, 1.2f)
         val nameW = min(max(measure(city.name, ns, 600), if (two) measure(city.note, qs) else 0f), (x + cw - tx) * 0.62f)
         val ts = min(fitClock(p, x + cw - tx - nameW - 10, rowH * 0.42f, 600), 34f * k)
-        val room = x + cw - tx - clockWidth(p, ts, 600) - 8
+        // A native clock needs room for its widest time; a drawn one only for the time it shows.
+        val tw = if (cfg.font == Fonts.SYSTEM) clockWidth(p, ts, 600) else measure(format(p, city.at), ts, 600, Voice.Display)
+        val room = x + cw - tx - tw - 8
         if (two) {
-            text(city.name, tx, mid - 2.5f * k, ns, c.text, weight = 600, maxW = room)
+            text(city.name, tx, mid - 2.5f * k, whole(city.name, ns, room, 600), c.text, weight = 600, maxW = room)
             text(city.noteIn(room) { measure(it, qs) }, tx, mid + 13f * k, qs, c.dim, maxW = room)
         } else textMid(city.name, tx, mid, 14.5f, c.text, weight = 600, maxW = room)
         cityClock(city, near, x + cw, mid + digitH(ts, 600) / 2, ts, Align.End)
@@ -205,6 +208,11 @@ private fun Scene.dial(city: City, near: City?, x: Float, y: Float, r: Float) {
     val (plate, hands) = dialColors(city)
     // Finer steps than a panel corner, or a small dial turns into a cog.
     if (blocky) path(Shapes.disc(x, y, r, crisp((r * 0.07f).coerceIn(1.4f, 4f))), plate) else circle(x, y, r, plate)
+    if (blocky) {
+        for (q in 0 until 4) { val (px, py) = polar(x, y, r * 0.82f, q * 90f); spot(px, py, max(r * 0.09f, 2.2f), hands) }
+        stepHands(x, y, r, city.at, r * 0.68f, r * 0.42f, ink = hands, hub = if (city === near) c.pop else hands, share = 0.045f)
+        return
+    }
     for (q in 0 until 4) { val (px, py) = polar(x, y, r * 0.84f, q * 90f); marks(floatArrayOf(px, py), 2, max(r * 0.07f, 2.2f), hands) }
     analog(x, y, r, zone = city.zone,
         minute = {

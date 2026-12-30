@@ -11,12 +11,14 @@ import com.aalish.tessera.core.model.Category
 import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.StyleSpec
+import com.aalish.tessera.core.model.WidgetConfig
 import com.aalish.tessera.core.model.WidgetSpec
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Days until a date, or since it once it has passed. */
 val countdownSpec = WidgetSpec(
@@ -76,11 +78,15 @@ private fun Scene.number(k: Count) {
     val size = fitInk(k.big, a.width(), band.height())
     val dh = digitH(size, 700)
     val cell = cellAt(size)
-    // On tall widgets the number stays on the floor of its band.
-    val base = if (cell > 0f || foot) crisp(band.bottom) else band.centerY() + dh / 2
-    val slack = if (cell > 0f) (a.width() - ((a.width() + cell * 0.14f) / cell).toInt() * cell) / 2 else 0f
-    val x = if (cell > 0f) crisp(a.left + slack) else a.left - size * 0.04f
-    if (cell >= 3f) board(RectF(a.left - 0.5f, base - dh - (if (band.height() - dh >= cell * 2) ((band.height() - dh) / cell).toInt() * cell else 0f), a.right + 0.5f, base), size, x, base)
+    // On tall widgets the number stays on the floor of its band, and on a board it stands in the middle.
+    val lit = cell >= 3f
+    val floor = if (lit || foot) crisp(band.bottom) else crisp(band.centerY() + dh / 2)
+    val cols = if (cell > 0f) ((a.width() + cell * 0.14f) / cell).toInt() else 0
+    val slack = (a.width() - cols * cell) / 2
+    val rows = if (lit) maxOf((dh / cell).roundToInt(), ((band.height() + 0.5f) / cell).toInt()) else 0
+    val base = if (lit) floor - (rows - (dh / cell).roundToInt()) / 2 * cell else floor
+    val x = when { lit -> crisp(a.left + slack) + (cols - (ink(k.big, size) / cell).roundToInt()) / 2 * cell; cell > 0f -> crisp(a.left + slack); else -> a.left - size * 0.04f }
+    if (lit) board(RectF(a.left - 0.5f, floor - rows * cell, a.right + 0.5f, floor), size, x, base)
     text(k.big, x, base, size, c.text, Align.Start, 700, Voice.Display, pop = last(k))
     val tail = when { !top -> ""; foot -> k.brief; w < 100 -> ""; k.short.isEmpty() -> k.brief; w >= 250 -> "${k.unit}, ${k.brief}"; else -> k.short }
     if (top) {
@@ -122,7 +128,8 @@ private fun Scene.ticket(k: Count) {
     for (i in 0..n) { val t = from + length * i / n; if (across) spot(cut - off, t, hole, c.faint) else spot(t, cut - off, hole, c.faint) }
 
     val on = c.onAccent
-    val pop = if (c.pop == c.accent) on else c.pop
+    // The contrast colour is picked against the panel, not against the accent.
+    val pop = if (c.pop == c.accent || blocky && cfg.pop == WidgetConfig.POP_CONTRAST) on else c.pop
     val main = if (across) RectF(m, m, cut - notch - 4, h - m) else RectF(m, m, w - m, cut - off - hole)
     val tab = if (across) RectF(cut + notch * 0.9f, m, w - m * 0.8f, h - m) else RectF(m, cut + notch * 0.6f, w - m, h - m)
     // Stub: the number, and its unit where there is a line for it.

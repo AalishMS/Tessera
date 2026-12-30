@@ -7,7 +7,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** A picture on a grid. '.' empty, '#' ink, '+' secondary ink (dimmer), 'o' the pop colour. All rows the same length. */
+/** A picture on a grid. '.' empty, '#' ink, '+' secondary ink (dimmer), 'w' the inside of an outlined shape, 'o' the pop colour. All rows the same length. */
 class Sprite(vararg val rows: String) {
     val w get() = rows[0].length
     val h get() = rows.size
@@ -17,7 +17,7 @@ class Sprite(vararg val rows: String) {
  * Draws [s] centred in [r] with cells as large as fit, rounded down to whole pixels so the grid stays even.
  * [round] draws a dot per cell; otherwise cells are squares that join up with their neighbours.
  */
-fun Scene.drawSprite(s: Sprite, r: RectF, ink: Int, dim: Int, pop: Int, round: Boolean) {
+fun Scene.drawSprite(s: Sprite, r: RectF, ink: Int, dim: Int, pop: Int, round: Boolean, inside: Int = ink) {
     val fit = min(r.width() / s.w, r.height() / s.h) * u
     if (fit <= 0f) return
     val cell = (if (fit >= 1f) floor(fit) else fit) / u
@@ -25,7 +25,7 @@ fun Scene.drawSprite(s: Sprite, r: RectF, ink: Int, dim: Int, pop: Int, round: B
     val x0 = ((r.centerX() - s.w * cell / 2) * u).roundToInt() / u
     val y0 = ((r.centerY() - s.h * cell / 2) * u).roundToInt() / u
     val dot = max(cell * 0.86f, min(cell, 1f / u)) / 2
-    for ((mark, color) in arrayOf('+' to dim, '#' to ink, 'o' to pop)) {
+    for ((mark, color) in arrayOf('+' to dim, 'w' to inside, '#' to ink, 'o' to pop)) {
         val p = Path()
         s.rows.forEachIndexed { j, row ->
             val y = y0 + j * cell
@@ -1370,16 +1370,16 @@ val SKY_SMALL: Map<String, Sprite> = hashMapOf(
     ),
     "PartlyCloudy" to Sprite(
         "........#....",
-        "....#.......#",
+        ".....#.....#.",
         ".......ooo...",
         "......ooooo..",
-        "...##..oooo.#",
-        ".######.oo...",
-        "#########....",
+        "..###.ooooo.#",
+        ".#####.oooo..",
+        "#######.oo...",
+        "##########.#.",
         "###########..",
-        "############.",
-        "############.",
-        ".##########..",
+        "###########..",
+        ".#########...",
     ),
     "PartlyCloudy_night" to Sprite(
         "........oo...",

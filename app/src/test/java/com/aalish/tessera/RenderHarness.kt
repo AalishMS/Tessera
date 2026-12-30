@@ -13,6 +13,7 @@ import com.aalish.tessera.core.data.live
 import com.aalish.tessera.core.data.Snapshot
 import com.aalish.tessera.core.draw.LiveSink
 import com.aalish.tessera.core.model.Backdrop
+import com.aalish.tessera.core.model.Look
 import com.aalish.tessera.core.model.Looks
 import com.aalish.tessera.core.model.WidgetConfig
 import com.aalish.tessera.core.model.WidgetSpec
@@ -147,15 +148,19 @@ class RenderHarness {
     fun allFacesDrawEverywhere() {
         val live = SampleData.live(data)
         val b = Bitmap.createBitmap(1200, 1400, Bitmap.Config.ARGB_8888)
-        val sizes = listOf(52f to 52f, 81f to 94f, 170f to 60f, 60f to 200f, 170f to 196f, 348f to 94f, 348f to 196f, 259f to 298f, 348f to 502f)
+        val sizes = listOf(52f to 52f, 81f to 94f, 170f to 60f, 57f to 190f, 170f to 196f, 348f to 94f, 348f to 196f, 259f to 298f, 348f to 502f)
         val empty = Snapshot(now, true)
-        val grids = listOf(null, "Dots", "Pixel").map { n -> Looks.builtIn.find { it.name == n } }
-        for (sp in specs()) for (st in sp.styles) for (look in grids) for ((w, h) in sizes) for (snap in listOf(live, empty)) {
-            val cfg = sp.newConfig(st.id).let { if (look == null) it else it.wearing(look.config) }
+        val looks = listOf(null, "Dots", "Pixel").map { n -> Looks.builtIn.find { it.name == n } }
+        // A count worth drawing: with an empty state most counters show nothing.
+        val used = mapOf("count" to "37")
+        // Dots drawn by hand beside lettering that has none: anyone can pick that font.
+        fun mixed(look: Look?, w: Float) = look?.name == "Dots" && w >= 170f
+        for (sp in specs()) for (st in sp.styles) for (look in looks) for ((w, h) in sizes) for (snap in listOf(live, empty)) for (font in if (mixed(look, w) && snap === live) listOf(null, "swiss") else listOf(null)) {
+            val cfg = sp.newConfig(st.id).let { if (look == null) it else it.wearing(look.config) }.let { if (font == null) it else it.copy(font = font) }
             val counts = listOf(true, false).map { dk ->
                 val sink = LiveSink()
                 try {
-                    FaceRenderer.draw(ctx, Canvas(b), w * 2, h * 2, 2f, cfg, snap, emptyMap(), Ambient(0xFF5B74E8.toInt(), dk, !dk), sink)
+                    FaceRenderer.draw(ctx, Canvas(b), w * 2, h * 2, 2f, cfg, snap, if (snap === live) used else emptyMap(), Ambient(0xFF5B74E8.toInt(), dk, !dk), sink)
                 } catch (e: Throwable) {
                     throw AssertionError("${sp.id}/${st.id} in ${look?.name ?: "the default look"} failed at ${w}x$h (empty data: ${snap === empty})", e)
                 }

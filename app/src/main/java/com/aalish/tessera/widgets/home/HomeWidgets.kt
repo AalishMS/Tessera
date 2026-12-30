@@ -11,6 +11,7 @@ import com.aalish.tessera.core.draw.Sprite
 import com.aalish.tessera.core.draw.Voice
 import com.aalish.tessera.core.draw.lattice
 import com.aalish.tessera.core.model.Backdrop
+import com.aalish.tessera.core.model.WidgetConfig
 import com.aalish.tessera.core.model.WidgetSpec
 import kotlin.math.floor
 import kotlin.math.max
@@ -22,8 +23,8 @@ val homeWidgets: List<WidgetSpec> = listOf(bentoSpec, glanceSpec, dockSpec, sear
 
 // ---- shared by the faces of this family --------------------------------------------------------------------------
 
-/** The pop colour, unless it would vanish on a shape already filled with the accent. */
-internal fun Scene.popOn(plain: Int): Int = if (c.pop == c.accent) plain else c.pop
+/** The pop colour, unless it would vanish on a shape already filled with the accent or, as its opposite, fight with it. */
+internal fun Scene.popOn(plain: Int): Int = if (c.pop == c.accent || cfg.pop == WidgetConfig.POP_CONTRAST) plain else c.pop
 
 /** A small label that has to hold its own on a lit shape: dots cover little of a letter, so they are laid down three times. */
 internal fun Scene.firm(t: String, x: Float, y: Float, size: Float, color: Int, align: Align = Align.Start, weight: Int = 600, maxW: Float = Float.MAX_VALUE) {

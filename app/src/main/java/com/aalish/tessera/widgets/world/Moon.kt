@@ -122,8 +122,8 @@ internal fun Scene.moonDisc(x: Float, y: Float, r: Float, elong: Double, south: 
 
 /**
  * A halftone moon. In dots the light is in the size of the dots: full on the highlands, smaller on the plains and towards
- * the shadow, a pinprick on the night side. In pixels it is three flat tones, dithered where they meet. On a light panel
- * the marks are ink instead of light, so everything turns round and the night side is the heavy one.
+ * the shadow, a pinprick on the night side, and on paper the light is ink. In pixels it is three flat tones, dithered where
+ * they meet, with a dark night side on paper too.
  */
 private fun Scene.moonMarks(x: Float, y: Float, r: Float, elong: Double, south: Boolean) {
     val want = when { r >= 50 -> pitch; r >= 26 -> 3.5f; else -> 3f }
@@ -136,13 +136,14 @@ private fun Scene.moonMarks(x: Float, y: Float, r: Float, elong: Double, south: 
     val y0 = crisp(y - cell / 2) + cell / 2
     val shore = max(0.1f, 1.4f / limb)
     // Small moons are about the phase; too much geography only makes them noisy.
-    val plains = if (r >= 32) 0.6f else 0.3f
+    val fine = r >= 32
+    val plains = if (fine) 0.6f else 0f
     val waxing = elong <= 180
     val k = cos((if (waxing) elong else 360 - elong) * PI / 180).toFloat()
     val paper = lightBehind
-    val sizes = when { !dotted -> floatArrayOf(1f, 1f, 1f); paper -> floatArrayOf(0.9f, 0.68f, 0.56f, 0.44f, 0.32f); else -> floatArrayOf(0.3f, 0.42f, 0.58f, 0.74f, 0.9f) }
+    val sizes = when { !dotted -> floatArrayOf(1f, 1f, 1f); else -> floatArrayOf(0.3f, 0.42f, 0.58f, 0.74f, 0.9f) }
     val inks = when {
-        dotted -> IntArray(5) { if (it == 0 && !paper) c.faint else c.text }
+        dotted -> IntArray(5) { if (it == 0) c.faint else c.text }
         paper -> intArrayOf(c.text, if (c.clear) c.faint else c.track, if (c.clear) 0xFFFFFFFF.toInt() else c.tile)
         else -> intArrayOf(c.track, c.dim, c.text)
     }
@@ -160,6 +161,7 @@ private fun Scene.moonMarks(x: Float, y: Float, r: Float, elong: Double, south: 
             // Light comes in at a slant near the shadow and squarely further in.
             val light = (0.35f + depth * 1.9f).coerceAtMost(1f) * (1 - plains * mare(px, py, shore))
             if (dotted) 1 + (light * 3.99f - 0.6f).roundToInt().coerceIn(0, 3)
+            else if (!fine) 2
             else if (light + (BAYER[(j and 1) * 2 + (i and 1)] - 0.375f) * 0.36f > 0.66f) 2 else 1
         }
         xy[level][count[level]++] = x0 + i * cell

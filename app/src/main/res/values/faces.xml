@@ -4,9 +4,9 @@
     <string name="face_bento">Bento</string>
     <string name="about_bento">Several widgets in one, packed to fit any size.</string>
     <string name="face_clock_digital">Digital clock</string>
-    <string name="about_clock_digital">The time, set large: on one line, stacked, in two weights, or on a dot-matrix board.</string>
+    <string name="about_clock_digital">The time, set large: on one line, stacked, or on a dot-matrix board.</string>
     <string name="face_clock_analog">Analog clock</string>
-    <string name="about_clock_analog">A dial in your panel shape: a ring of sixty dots, a bare one, a station clock or numerals.</string>
+    <string name="about_clock_analog">A dial in your panel shape: a ring of sixty dots, a station clock or numerals.</string>
     <string name="face_clock_words">Word clock</string>
     <string name="about_clock_words">The time lit up in a grid of letters, or written the way you would say it.</string>
     <string name="face_clock_flip">Flip clock</string>
@@ -28,7 +28,7 @@
     <string name="face_focus">Focus timer</string>
     <string name="about_focus">One tap starts a focus session and counts it down right on the home screen.</string>
     <string name="face_life">Life in weeks</string>
-    <string name="about_life">A long life as a field of years or weeks, with the ones you have lived filled in.</string>
+    <string name="about_life">A long life as a field of years, months or weeks, with the ones you have lived filled in.</string>
     <string name="face_habit">Habit</string>
     <string name="about_habit">One habit, one tap a day, and every day you kept it.</string>
     <string name="face_water">Water</string>
@@ -46,11 +46,11 @@
     <string name="face_air">Air</string>
     <string name="about_air">UV, air quality, humidity, wind, pressure or feels-like as one clear reading.</string>
     <string name="face_battery">Battery</string>
-    <string name="about_battery">Charge as a ring, a big number, ten blocks or a board of dots.</string>
+    <string name="about_battery">Charge as a ring, a big number or a board of dots.</string>
     <string name="face_phone">Phone</string>
     <string name="about_phone">Storage, memory, battery, network and uptime in one glance.</string>
     <string name="face_steps">Steps</string>
-    <string name="about_steps">Today\'s steps against your goal, with the week or the day behind them.</string>
+    <string name="about_steps">Today\'s steps against your goal, as a ring or with the week behind them.</string>
     <string name="face_screen_time">Screen time</string>
     <string name="about_screen_time">Today\'s screen time against your average, or the apps behind it.</string>
     <string name="face_music">Now playing</string>

@@ -21,18 +21,17 @@ import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.StyleSpec
 import com.aalish.tessera.core.model.WidgetSpec
-import kotlin.math.ceil
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal const val BATTERY_SCREEN = "android.intent.action.POWER_USAGE_SUMMARY"
 
-/** Battery level, four ways. */
+/** Battery level, three ways. */
 val batterySpec = WidgetSpec(
     id = "battery", name = "Battery", category = Category.Phone,
-    blurb = "Charge as a ring, a big number, ten blocks or a board of dots.",
+    blurb = "Charge as a ring, a big number or a board of dots.",
     cols = 2, rows = 2,
-    styles = listOf(StyleSpec("ring", "Ring"), StyleSpec("number", "Number"), StyleSpec("segments", "Blocks"), StyleSpec("dots", "Board")),
+    styles = listOf(StyleSpec("ring", "Ring"), StyleSpec("number", "Number"), StyleSpec("dots", "Board")),
     options = listOf(OptionSpec.Toggle("status", "Show status line", true), OptionSpec.Toggle("motion", "Pulse while charging", true)),
     needs = setOf(Need.Battery), refresh = Refresh.Minute,
 ) {
@@ -45,7 +44,6 @@ val batterySpec = WidgetSpec(
     tapAll(Action.Screen(BATTERY_SCREEN))
     when (style) {
         "number" -> batNumber(k)
-        "segments" -> batBlocks(k)
         "dots" -> batDots(k)
         else -> batRing(k)
     }
@@ -162,57 +160,6 @@ private fun Scene.batNumber(k: Bat) {
     val size = fitPct(k, a.width(), min(zoneBot - a.top - 28, a.width() * 0.66f).coerceAtLeast(14f))
     pct(k, a.left, zoneBot, size)
     under(k, a, size)
-}
-
-// ---- blocks ------------------------------------------------------------------------------------------------------
-
-/** The charge as [n] blocks. In dots and pixels each block is a cluster of marks, and the level is exact to one mark. */
-private fun Scene.blocks(k: Bat, r: RectF, n: Int) {
-    if (!grainy) {
-        val gap = (r.width() * 0.026f).coerceIn(2.5f, 6f)
-        val bw = (r.width() - gap * (n - 1)) / n
-        val lit = ceil(k.level * n / 100f).toInt()
-        for (i in 0 until n) {
-            val l = r.left + i * (bw + gap)
-            rect(RectF(l, r.top, l + bw, r.bottom), if (i < lit) k.tone else c.track, min(bw * 0.38f, 7f))
-        }
-        return
-    }
-    val want = pitch * 1.15f
-    val g = (1..4).minBy { kotlin.math.abs(r.width() / (n * (it + 1) - 2 + MARK) - want) }
-    val p = r.width() / (n * (g + 1) - 2 + MARK)
-    val rows = marksIn(r.height(), p)
-    val lit = lights(n * g * rows, k.f)
-    lattice(RectF(r.left, r.bottom - (rows - 1 + MARK) * p - 0.02f, r.right + 0.02f, r.bottom), p) { i, j, _, _ ->
-        if (i % (g + 1) == g) 0
-        else ((i / (g + 1) * g + i % (g + 1)) * rows + rows - 1 - j).let { if (it == lit - 1) tipOf(k.tone) else if (it < lit) k.tone else c.track }
-    }
-}
-
-private fun Scene.batBlocks(k: Bat) {
-    val a = box
-    if (a.height() < 100 || a.width() < 80) {
-        if (a.width() >= 140) {
-            val size = fitPct(k, a.width() * 0.4f, min(a.height() * 0.62f, 46f))
-            val nw = pct(k, a.left, cy + digitH(size, 600) / 2, size)
-            val l = a.left + nw + 14
-            val inset = if (grainy) (a.height() - digitH(size, 600)) / 2 else a.height() * 0.12f
-            blocks(k, RectF(l, a.top + inset, a.right, a.bottom - inset), if (a.right - l < 120) 5 else 10)
-        } else {
-            val bh = (a.height() * 0.34f).coerceIn(10f, 28f)
-            val size = fitPct(k, a.width(), min((a.height() - bh - 8) * 0.8f, 34f))
-            pct(k, cx, a.top + (a.height() - bh - 8) / 2 + digitH(size, 600) / 2, size, align = Align.Center)
-            blocks(k, RectF(a.left, a.bottom - bh, a.right, a.bottom), 5)
-        }
-        return
-    }
-    batHead(k, a)
-    val bh = (a.height() * 0.4f).coerceIn(34f, 110f)
-    blocks(k, RectF(a.left, a.bottom - bh, a.right, a.bottom), if (grainy && a.width() < 160) 5 else 10)
-    val zoneTop = a.top + 26
-    val zoneBot = a.bottom - bh - 14
-    val size = fitPct(k, a.width(), min(zoneBot - zoneTop, a.width() * 0.5f).coerceAtLeast(14f))
-    pct(k, a.left, (zoneTop + zoneBot) / 2 + digitH(size, 600) / 2, size)
 }
 
 // ---- board -------------------------------------------------------------------------------------------------------
