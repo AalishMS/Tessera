@@ -2,7 +2,7 @@
 
 Home screen widgets for Android 12 and newer. 36 widgets, 74 designs, each in three ways of drawing: smooth, dots and pixels. All drawn by the app itself, all resizable to any size, all coloured from your wallpaper.
 
-**[See them all on the website](https://aalishms.github.io/Tessera/)**, where you can switch the look, change the wallpaper and drag a widget to any size.
+**[Download the APK](https://github.com/AalishMS/Tessera/releases/latest/download/Tessera.apk)** (Android 12 or newer), or **[see them all on the website](https://aalishms.github.io/Tessera/)**, where you can switch the look, change the wallpaper and drag a widget to any size.
 
 ![Four home screens: Dots, Pixel, Dots in light, and Clean](docs/hero.webp)
 
@@ -44,7 +44,7 @@ tools/generate.sh                  # rerun after adding or renaming a widget
 tools/render.sh site               # redraw the pictures on the website
 ```
 
-The release build is signed with the local debug key. Use your own key before publishing it anywhere.
+The release build is signed with the key described in `~/.config/tessera/signing.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), or with your debug key if you have no such file.
 
 ## How it works
 

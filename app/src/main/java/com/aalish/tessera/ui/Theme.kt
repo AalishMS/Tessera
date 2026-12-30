@@ -1,6 +1,7 @@
 package com.aalish.tessera.ui
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -59,7 +60,10 @@ fun TesseraTheme(world: World, content: @Composable () -> Unit) {
         )
     }
     val t = remember { type() }
-    CompositionLocalProvider(LocalWorld provides world) { MaterialTheme(colorScheme = scheme, typography = t, content = content) }
+    CompositionLocalProvider(LocalWorld provides world) {
+        // Text without a colour of its own is black unless a Surface says otherwise, and these screens have none.
+        MaterialTheme(colorScheme = scheme, typography = t) { CompositionLocalProvider(LocalContentColor provides scheme.onSurface, content = content) }
+    }
 }
 
 /** The clock and battery follow the wallpaper on see-through screens, and the theme on solid ones. */

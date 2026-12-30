@@ -10,7 +10,7 @@ Every Gradle build on this machine takes the same lock, across all worktrees. Th
 
 ```bash
 flock /tmp/tessera-gradle.lock ./gradlew -q :app:assembleDebug
-flock /tmp/tessera-gradle.lock ./gradlew -q :app:assembleRelease     # R8, signed with the local debug key
+flock /tmp/tessera-gradle.lock ./gradlew -q :app:assembleRelease     # R8, signed with the release key
 PHONE=<serial> tools/phone.sh                                        # build debug and install over adb
 
 # All tests and lint together: one invocation runs them side by side
@@ -111,4 +111,13 @@ The numbers on the page (widgets, designs, typefaces, shapes, backgrounds) are t
 
 ## Privacy and release
 
-Open-Meteo (weather and place search) is the only network service, and coordinates are rounded to about 1 km before they are sent. There are no analytics. Keep it that way unless asked. Release builds use the local debug key, so set up a separate key before publishing.
+Open-Meteo (weather and place search) is the only network service, and coordinates are rounded to about 1 km before they are sent. There are no analytics. Keep it that way unless asked.
+
+Release builds are signed with the key in `~/.config/tessera/`, outside the repository, and fall back to the debug key where that is missing. Android only installs an update signed with the same key, so never replace it. A phone with a debug build has to uninstall it before the release will install, and the other way round.
+
+To release, raise `versionCode` and `versionName`, build, and publish the APK under the name `Tessera.apk`, because the website links to `releases/latest/download/Tessera.apk`:
+
+```bash
+cp app/build/outputs/apk/release/app-release.apk dist/Tessera.apk
+gh release create v1.1 dist/Tessera.apk --title "Tessera 1.1" --notes "..."
+```

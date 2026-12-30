@@ -215,7 +215,9 @@ button.face:focus-visible { outline-offset: 6px; }
 .last h2 { margin-bottom: 18px; }
 .private { padding-top: calc(32 * var(--u)); }
 .get { background: var(--panel); padding: calc(32 * var(--u)); display: grid; justify-items: start; transition: background-color .5s; }
-pre { margin: 24px 0; width: 100%; overflow-x: auto; padding: 18px 20px; background: var(--tile); font: 500 15px/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.get .button { margin-top: 22px; }
+.get h3 { font-size: 24px; font-weight: 600; letter-spacing: -.01em; line-height: 1.2; margin: 44px 0 10px; }
+pre { margin: 20px 0 0; width: 100%; overflow-x: auto; padding: 18px 20px; background: var(--tile); font: 500 15px/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 [data-grain="smooth"] pre, [data-grain="dots"] pre { border-radius: 16px; }
 @media (max-width: 1040px) { .last { grid-template-columns: 1fr; } .private { padding-top: 0; } }
 @media (max-width: 680px) { .get { padding: 26px 22px; } pre { font-size: 13px; } }

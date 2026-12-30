@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,6 +7,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+// The release key lives outside the repository. Without it, release builds use the debug key, so anyone can build the app.
+val signing = File(System.getProperty("user.home"), ".config/tessera/signing.properties").takeIf { it.isFile }
+    ?.let { f -> f to Properties().apply { f.inputStream().use(::load) } }
 
 android {
     namespace = "com.aalish.tessera"
@@ -19,12 +24,22 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        signing?.let { (file, p) ->
+            create("release") {
+                storeFile = file.resolveSibling(p.getProperty("storeFile"))
+                storePassword = p.getProperty("storePassword")
+                keyAlias = p.getProperty("keyAlias")
+                keyPassword = p.getProperty("keyPassword")
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (signing != null) "release" else "debug")
         }
     }
     compileOptions {
