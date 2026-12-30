@@ -4,10 +4,9 @@ import android.graphics.Path
 import android.graphics.RectF
 import com.aalish.tessera.core.draw.Align
 import com.aalish.tessera.core.draw.Scene
-import com.aalish.tessera.core.draw.Shapes
 import com.aalish.tessera.core.draw.Voice
+import com.aalish.tessera.core.draw.gridded
 import com.aalish.tessera.core.model.Action
-import com.aalish.tessera.core.model.Backdrop
 import com.aalish.tessera.core.model.Category
 import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.PanelMode
@@ -15,32 +14,24 @@ import com.aalish.tessera.core.model.PanelShape
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.StyleSpec
 import com.aalish.tessera.core.model.WidgetSpec
+import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Analog clock. The user's panel shape is the dial; the hands are native and tick by themselves. */
 val clockAnalogSpec = WidgetSpec(
     id = "clock_analog", name = "Analog clock", category = Category.Time,
-    blurb = "A dial in your panel shape, with nine sets of hands.",
+    blurb = "A dial in your panel shape: a ring of sixty dots, a bare one, a station clock or numerals.",
     cols = 2, rows = 2,
-    styles = listOf(
-        StyleSpec("material", "Soft"), StyleSpec("minimal", "Minimal"), StyleSpec("dots", "Dots"), StyleSpec("railway", "Railway"),
-        StyleSpec("numerals", "Numerals"), StyleSpec("bauhaus", "Bauhaus"), StyleSpec("ticks", "Date window"), StyleSpec("sector", "Sector"),
-        StyleSpec("orbit", "Orbit"),
-    ),
+    styles = listOf(StyleSpec("dots", "Dots"), StyleSpec("minimal", "Minimal"), StyleSpec("railway", "Railway"), StyleSpec("numerals", "Numerals")),
     options = listOf(
         OptionSpec.Toggle("seconds", "Second hand", true),
         OptionSpec.Choice("beside", "Next to the dial when there is room", listOf("date" to "Date", "time" to "Time", "none" to "Nothing"), "date"),
     ),
     refresh = Refresh.Daily,
     panel = PanelMode.Own,
-    defaults = {
-        when (it.style) {
-            "material" -> it.copy(shape = PanelShape.Cookie, backdrop = Backdrop.Tonal)
-            "dots", "numerals", "orbit" -> it
-            else -> it.copy(shape = PanelShape.Circle)
-        }
-    },
+    defaults = { if (it.style == "dots" || it.style == "numerals") it else it.copy(shape = PanelShape.Circle) },
 ) {
     description = "Analog clock"
     val sec = cfg.flag("seconds", true)
@@ -58,7 +49,7 @@ val clockAnalogSpec = WidgetSpec(
         // When tall, the dial and the words under it are centred as one group.
         val top = if (side) inset else max(inset, (h - (w - inset * 2) - 52f) / 2)
         dial = if (side) RectF(inset, inset, h - inset, h - inset) else RectF(inset, top, w - inset, top + w - inset * 2)
-        if (roundShape && !bare) path(Shapes.panel(dial, cfg.shape, cfg.corner), c.tile)
+        if (roundShape && !bare) path(panelOutline(dial), c.tile)
         r = dial.width() / 2 * (if (roundShape) reach else 1f) - if (roundShape) 0f else pad * 0.3f
     } else if (roundShape) {
         dial = RectF(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
@@ -75,14 +66,9 @@ val clockAnalogSpec = WidgetSpec(
     val y = dial.centerY()
     when (style) {
         "minimal" -> minimal(x, y, r, sec)
-        "dots" -> dots(x, y, r, sec)
         "railway" -> railway(x, y, r, sec)
         "numerals" -> numerals(x, y, r, sec)
-        "bauhaus" -> bauhaus(x, y, r, sec)
-        "ticks" -> dateWindow(x, y, r, sec)
-        "sector" -> sector(x, y, r, sec)
-        "orbit" -> orbit(x, y, r, sec)
-        else -> soft(x, y, r, sec)
+        else -> dots(x, y, r, sec)
     }
     if (side || below) {
         val left = if (side) dial.right + (h * 0.1f).coerceIn(10f, 22f) else cx
@@ -100,7 +86,7 @@ val clockAnalogSpec = WidgetSpec(
             val p = if (clockWidth("EEEE d MMMM", ds, 500, Voice.Label) <= maxW) "EEEE d MMMM" else "EEE d MMM"
             clock(p, p, left, top + dh + ds * 0.9f + cap, clockSize(p, maxW, ds, 500, Voice.Label), c.dim, al, 500, Voice.Label)
         } else {
-            val big = (room * 0.19f).coerceIn(17f, 44f)
+            val big = (room * 0.22f).coerceIn(19f, 44f)
             val v = if (big >= 26f) Voice.Display else Voice.Label
             val s1 = clockSize("EEEE", maxW, big, 600, v)
             val s2 = clockSize("d MMMM", maxW, (room * 0.09f).coerceIn(13f, 20f), 500, Voice.Label)
@@ -117,182 +103,142 @@ val clockAnalogSpec = WidgetSpec(
 /** A hand along the 12 o'clock axis, from [from] to [to] units out (negative is a tail behind the pivot). */
 private fun Scene.hand(from: Float, to: Float, width: Float, color: Int, round: Boolean = true) = line(0f, -from, 0f, -to, width, color, round)
 
+/**
+ * A hand made of marks in the grid looks: [lanes] rows of dots, or a square-ended bar in pixels. It turns as a picture,
+ * so it is only ever straight. In the smooth look it is a rounded bar.
+ */
+private fun Scene.dotHand(from: Float, to: Float, width: Float, color: Int, lanes: Int = 1) {
+    if (!dotted) { hand(from, to, width, color); return }
+    val dot = width / lanes
+    val n = max(1, ((to - from) / (dot * 1.24f)).roundToInt())
+    val xy = FloatArray((n + 1) * lanes * 2)
+    var i = 0
+    for (k in 0..n) for (l in 0 until lanes) { xy[i++] = (l - (lanes - 1) / 2f) * dot * 1.24f; xy[i++] = -(from + (to - from) * k / n) }
+    marks(xy, i, dot, color)
+}
+
 /** A hand that narrows from [base] wide at the tail to [tip] wide at the point. */
 private fun Scene.taper(tail: Float, len: Float, base: Float, tip: Float, color: Int) = path(Path().apply {
     moveTo(-base / 2, tail); lineTo(base / 2, tail); lineTo(tip / 2, -len); lineTo(-tip / 2, -len); close()
 }, color)
 
-private fun Scene.tick(x: Float, y: Float, deg: Float, r0: Float, r1: Float, width: Float, color: Int, round: Boolean = true) {
+private fun Scene.tick(x: Float, y: Float, deg: Float, r0: Float, r1: Float, width: Float, color: Int) {
     val (ax, ay) = polar(x, y, r0, deg)
     val (bx, by) = polar(x, y, r1, deg)
-    line(ax, ay, bx, by, width, color, round)
+    line(ax, ay, bx, by, width, color, false)
 }
 
-/** Fat rounded hands and nothing else: the dial shape does the talking. */
-private fun Scene.soft(x: Float, y: Float, r: Float, sec: Boolean) {
-    // With no panel there is no dial edge, so a ring of dots stands in for it.
-    if (bare) for (i in 0 until 12) { val (px, py) = polar(x, y, r * 0.92f, i * 30f); circle(px, py, max(r * (if (i % 3 == 0) 0.032f else 0.02f), 1.2f), if (i % 3 == 0) c.dim else c.faint) }
-    analog(x, y, r,
-        second = if (sec) ({ circle(0f, -r * 0.82f, max(r * 0.05f, 2f), c.accent3) }) else null,
-        minute = { hand(0f, r * 0.68f, r * 0.115f, c.accent) },
-        hour = { hand(0f, r * 0.42f, r * 0.2f, c.text) },
-    )
-}
+/** The pivot. A turning square reads as a pixel; a turning stepped disc would read as a cog. */
+private fun Scene.pivot(r: Float, color: Int) = marks(floatArrayOf(0f, 0f), 2, r * if (blocky) 1.8f else 2f, color)
 
 private fun Scene.minimal(x: Float, y: Float, r: Float, sec: Boolean) {
-    circle(x, y - r * 0.86f, max(r * 0.028f, 1.5f), c.faint)
-    val thin = max(r * 0.02f, 1.2f)
+    val m = max(r * 0.056f, 3f)
+    marks(floatArrayOf(crisp(x), crisp(y - r * 0.86f)), 2, m, c.faint)
     analog(x, y, r,
         second = if (sec) ({
-            hand(-r * 0.16f, r * 0.84f, thin, c.accent)
-            circle(0f, 0f, r * 0.05f, c.accent)
+            if (dotted) dotHand(-r * 0.16f, r * 0.84f, max(r * 0.03f, 1.6f), c.pop) else hand(-r * 0.16f, r * 0.84f, max(r * 0.02f, 1.2f), c.pop)
+            pivot(r * 0.05f, c.pop)
         }) else null,
         minute = {
-            hand(0f, r * 0.78f, max(r * 0.05f, 2.2f), c.text)
-            if (!sec) circle(0f, 0f, r * 0.055f, c.accent)
+            dotHand(0f, r * 0.76f, max(r * 0.055f, 2.4f), c.text)
+            if (!sec) pivot(r * 0.055f, c.pop)
         },
-        hour = { hand(0f, r * 0.48f, max(r * 0.078f, 3f), c.text) },
+        hour = { dotHand(0f, r * 0.46f, max(r * 0.085f, 3.4f), c.text) },
     )
 }
 
-/** Twelve dots; the second hand is one more dot travelling round the same ring. */
+/**
+ * Sixty dots, lit up to the minute. The second hand is one more dot that lands on each of them in turn, so nothing on
+ * the dial is ever between two marks.
+ */
 private fun Scene.dots(x: Float, y: Float, r: Float, sec: Boolean) {
-    val ring = r * 0.84f
-    for (i in 0 until 12) {
-        val (px, py) = polar(x, y, ring, i * 30f)
-        if (i % 3 == 0) circle(px, py, max(r * 0.045f, 2f), c.text) else if (r > 30) circle(px, py, max(r * 0.026f, 1.3f), c.faint)
+    staleAfter(Refresh.Minute)
+    // A ring too small for sixty dots gets one for every five minutes.
+    val n = if (r >= 30f) 60 else 12
+    val ring = r * 0.9f
+    val gap = 2 * PI.toFloat() * ring / n
+    val dot = if (n == 60) min(gap * 0.7f, 7f) else min(gap * 0.36f, 4f)
+    val lit = d.now.minute * n / 60
+    val on = FloatArray(n * 2)
+    val off = FloatArray(n * 2)
+    var a = 0
+    var b = 0
+    for (i in 0 until n) {
+        val (px, py) = polar(x, y, ring, i * 360f / n)
+        val qx = if (blocky) crisp(px) else px
+        val qy = if (blocky) crisp(py) else py
+        if (i <= lit) { on[a++] = qx; on[a++] = qy } else { off[b++] = qx; off[b++] = qy }
+    }
+    val size = if (blocky) crisp(dot).coerceAtLeast(1 / u) else dot
+    marks(off, b, size, c.track)
+    marks(on, a, size, c.text)
+    // The hours, just inside the ring.
+    if (r >= 44f) {
+        val hours = FloatArray(24)
+        for (i in 0 until 12) { val (px, py) = polar(x, y, ring - gap * 1.55f, i * 30f); hours[i * 2] = if (blocky) crisp(px) else px; hours[i * 2 + 1] = if (blocky) crisp(py) else py }
+        marks(hours, 24, if (blocky) crisp(size * 0.7f) else size * 0.7f, c.dim)
     }
     analog(x, y, r,
-        second = if (sec) ({ circle(0f, -ring, max(r * 0.06f, 2.4f), c.accent) }) else null,
+        second = if (sec) ({ marks(floatArrayOf(0f, -ring), 2, min(size * 1.45f, (r - ring) * 1.9f), c.pop) }) else null,
         minute = {
-            hand(0f, r * 0.68f, max(r * 0.06f, 2.4f), c.text)
-            circle(0f, 0f, r * 0.05f, c.text)
+            dotHand(0f, r * 0.62f, max(size * 0.9f, 2.4f), c.text)
+            if (!sec) pivot(max(size * 0.7f, 2f), c.pop)
         },
-        hour = { hand(0f, r * 0.42f, max(r * 0.095f, 3.4f), c.accent) },
+        hour = { dotHand(0f, r * 0.38f, max(size * 1.35f, 3.4f), c.text) },
     )
 }
 
 /** The station clock: blunt black ticks and bars, and a second hand carrying a disc. */
 private fun Scene.railway(x: Float, y: Float, r: Float, sec: Boolean) {
     val out = r * 0.93f
-    for (i in 0 until 60) {
-        if (i % 5 == 0) tick(x, y, i * 6f, out - r * 0.2f, out, max(r * 0.062f, 2.2f), c.text, false)
-        else if (r >= 52) tick(x, y, i * 6f, out - r * 0.062f, out, max(r * 0.024f, 1f), c.text, false)
+    if (dotted) {
+        // Three dots for an hour and one for a minute, all of one size.
+        val m = max(r * 0.036f, 1.5f)
+        for (i in 0 until 60) {
+            if (i % 5 != 0 && r < 52) continue
+            for (k in 0 until if (i % 5 == 0) 4 else 1) { val (px, py) = polar(x, y, out - m / 2 - k * m * 1.5f, i * 6f); marks(floatArrayOf(px, py), 2, m, if (i % 5 == 0) c.text else c.dim) }
+        }
+    } else gridded(RectF(x - r, y - r, x + r, y + r), dialCell(r)) {
+        for (i in 0 until 60) {
+            if (i % 5 == 0) tick(x, y, i * 6f, out - r * 0.2f, out, max(r * 0.062f, 2.2f), c.text)
+            else if (r >= 52) tick(x, y, i * 6f, out - r * 0.062f, out, max(r * (if (blocky) 0.034f else 0.024f), 1f), c.text)
+        }
     }
     analog(x, y, r,
         second = if (sec) ({
-            hand(-r * 0.26f, r * 0.6f, max(r * 0.026f, 1.3f), c.accent, false)
-            circle(0f, -r * 0.6f, r * 0.088f, c.accent)
-            circle(0f, 0f, r * 0.032f, c.accent)
+            if (dotted) dotHand(-r * 0.26f, r * 0.6f, max(r * 0.036f, 1.6f), c.pop) else hand(-r * 0.26f, r * 0.6f, max(r * 0.026f, 1.3f), c.pop, false)
+            marks(floatArrayOf(0f, -r * 0.6f), 2, r * if (blocky) 0.15f else 0.176f, c.pop)
+            pivot(r * 0.04f, c.pop)
         }) else null,
-        minute = { taper(r * 0.2f, r * 0.86f, r * 0.09f, r * 0.07f, c.text) },
-        hour = { taper(r * 0.2f, r * 0.56f, r * 0.12f, r * 0.1f, c.text) },
+        minute = { if (dotted) dotHand(-r * 0.18f, r * 0.84f, max(r * 0.09f, 3f), c.text, 2) else if (blocky) hand(-r * 0.2f, r * 0.86f, r * 0.08f, c.text) else taper(r * 0.2f, r * 0.86f, r * 0.09f, r * 0.07f, c.text) },
+        hour = { if (dotted) dotHand(-r * 0.18f, r * 0.54f, max(r * 0.135f, 4f), c.text, 3) else if (blocky) hand(-r * 0.2f, r * 0.56f, r * 0.12f, c.text) else taper(r * 0.2f, r * 0.56f, r * 0.12f, r * 0.1f, c.text) },
     )
 }
+
+/** Side of a pixel on a dial, fine enough for a slanted tick to keep its slant. */
+private fun Scene.dialCell(r: Float) = crisp((r * 0.026f).coerceIn(1.2f, 3f)).coerceAtLeast(1 / u)
 
 private fun Scene.numerals(x: Float, y: Float, r: Float, sec: Boolean) {
-    val size = max(r * 0.3f, 11f)
+    val size = max(r * 0.34f, 11f)
     val at = r * 0.9f - digitH(size, 600) * 0.62f
+    val m = max(r * 0.045f, 1.8f)
     for (i in 0 until 12) {
-        if (i % 3 == 0) {
-            val (px, py) = polar(x, y, at - if (i == 0) 0f else size * 0.04f, i * 30f)
-            textMid(if (i == 0) "12" else "${i}", px, py, size, c.text, Align.Center, 600, Voice.Display)
-        } else if (r > 34) tick(x, y, i * 30f, r * 0.8f, r * 0.88f, max(r * 0.024f, 1.2f), c.faint)
+        val (px, py) = polar(x, y, if (i % 3 == 0) at - (if (i == 0) 0f else size * 0.04f) else r * 0.84f, i * 30f)
+        if (i % 3 == 0) textMid(if (i == 0) "12" else "$i", px, py, size, c.text, Align.Center, 600, Voice.Display)
+        else if (r > 34) {
+            if (grainy) marks(floatArrayOf(if (blocky) crisp(px) else px, if (blocky) crisp(py) else py), 2, if (blocky) crisp(m).coerceAtLeast(1 / u) else m, c.faint)
+            else tick(x, y, i * 30f, r * 0.8f, r * 0.88f, max(r * 0.024f, 1.2f), c.faint)
+        }
     }
     analog(x, y, r,
         second = if (sec) ({
-            hand(-r * 0.14f, r * 0.7f, max(r * 0.018f, 1.2f), c.accent)
-            circle(0f, 0f, r * 0.045f, c.accent)
+            if (dotted) dotHand(-r * 0.14f, r * 0.7f, max(r * 0.03f, 1.6f), c.pop) else hand(-r * 0.14f, r * 0.7f, max(r * 0.018f, 1.2f), c.pop)
+            pivot(r * 0.045f, c.pop)
         }) else null,
         minute = {
-            hand(0f, r * 0.62f, max(r * 0.052f, 2.2f), c.text)
-            if (!sec) circle(0f, 0f, r * 0.05f, c.accent)
+            dotHand(0f, r * 0.6f, max(r * 0.058f, 2.4f), c.text)
+            if (!sec) pivot(r * 0.05f, c.pop)
         },
-        hour = { hand(0f, r * 0.38f, max(r * 0.08f, 3f), c.text) },
-    )
-}
-
-/** Circle, triangle and rectangle: one of each, and nothing that is not one of them. */
-private fun Scene.bauhaus(x: Float, y: Float, r: Float, sec: Boolean) {
-    val out = r * 0.92f
-    val tri = r * 0.17f
-    path(Path().apply { moveTo(x - tri * 0.62f, y - out); lineTo(x + tri * 0.62f, y - out); lineTo(x, y - out + tri); close() }, c.accent)
-    for (i in 1 until 12) {
-        if (i % 3 == 0) tick(x, y, i * 30f, out - r * 0.15f, out, max(r * 0.05f, 2f), c.text, false)
-        else if (r > 34) tick(x, y, i * 30f, out - r * 0.06f, out, max(r * 0.022f, 1.1f), c.faint, false)
-    }
-    analog(x, y, r,
-        second = if (sec) ({
-            hand(0f, r * 0.84f, max(r * 0.016f, 1.1f), c.accent, false)
-            circle(0f, 0f, r * 0.05f, c.accent)
-        }) else null,
-        minute = {
-            hand(0f, r * 0.8f, max(r * 0.045f, 2f), c.text, false)
-            circle(0f, 0f, r * 0.12f, c.text)
-        },
-        hour = { hand(0f, r * 0.5f, max(r * 0.15f, 5f), c.text, false) },
-    )
-}
-
-/** A fine minute track with a date window at three, like a dress watch. */
-private fun Scene.dateWindow(x: Float, y: Float, r: Float, sec: Boolean) {
-    val out = r * 0.93f
-    val window = r >= 50
-    for (i in 0 until 60) {
-        if (i in 14..16 && window) continue
-        if (i % 5 == 0) tick(x, y, i * 6f, out - r * 0.11f, out, max(r * 0.026f, 1.4f), c.text)
-        else if (r >= 52) tick(x, y, i * 6f, out - r * 0.035f, out, max(r * 0.012f, 0.9f), c.faint)
-    }
-    if (window) {
-        val ww = r * 0.34f
-        val wh = r * 0.25f
-        val box = RectF(x + out - ww - r * 0.02f, y - wh / 2, x + out - r * 0.02f, y + wh / 2)
-        rect(box, c.track, wh * 0.28f)
-        textMid(format("d"), box.centerX(), box.centerY(), max(r * 0.17f, 11f), c.text, Align.Center, 600, Voice.Label)
-    }
-    analog(x, y, r,
-        second = if (sec) ({
-            hand(-r * 0.2f, r * 0.86f, max(r * 0.014f, 1f), c.accent)
-            circle(0f, 0f, r * 0.04f, c.accent)
-        }) else null,
-        minute = {
-            taper(0f, r * 0.8f, r * 0.07f, r * 0.024f, c.text)
-            circle(0f, 0f, r * 0.058f, c.text)
-        },
-        hour = { taper(0f, r * 0.52f, r * 0.095f, r * 0.034f, c.text) },
-    )
-}
-
-/** The hour is a slice of the dial rather than a hand. */
-private fun Scene.sector(x: Float, y: Float, r: Float, sec: Boolean) {
-    val out = r * 0.94f
-    for (i in 0 until 12) tick(x, y, i * 30f, out - r * (if (i % 3 == 0) 0.1f else 0.05f), out, max(r * 0.02f, 1.2f), if (i % 3 == 0) c.dim else c.faint)
-    val wedge = r * 0.76f
-    analog(x, y, r,
-        second = if (sec) ({ circle(0f, -out + r * 0.03f, max(r * 0.04f, 2f), c.accent) }) else null,
-        minute = {
-            hand(0f, r * 0.78f, max(r * 0.036f, 1.8f), c.text)
-            circle(0f, 0f, r * 0.05f, c.text)
-        },
-        hour = { path(Shapes.sector(0f, 0f, wedge, -105f, 30f), c.accent) },
-    )
-}
-
-/** No hands: the hour and the minute each ride their own orbit around the time. */
-private fun Scene.orbit(x: Float, y: Float, r: Float, sec: Boolean) {
-    val inner = r * 0.56f
-    val outer = r * 0.86f
-    val w0 = max(r * 0.014f, 1f)
-    ring(x, y, inner, w0, c.track)
-    ring(x, y, outer, w0, c.track)
-    tick(x, y, 0f, outer - r * 0.05f, outer + r * 0.05f, max(r * 0.02f, 1.2f), c.dim)
-    if (r >= 52) {
-        val size = fitClock(hourPattern("HH:mm", "h:mm"), inner * 1.3f, inner * 0.36f, 600)
-        if (size >= 11f) clockMid("HH:mm", "h:mm", x, y, size, c.text, Align.Center, 600)
-    }
-    analog(x, y, r,
-        second = if (sec) ({ circle(0f, -outer, max(r * 0.03f, 1.6f), c.text) }) else null,
-        minute = { circle(0f, -outer, max(r * 0.085f, 3.4f), c.accent) },
-        hour = { circle(0f, -inner, max(r * 0.115f, 4.4f), c.text) },
+        hour = { dotHand(0f, r * 0.36f, max(r * 0.09f, 3.4f), c.text) },
     )
 }

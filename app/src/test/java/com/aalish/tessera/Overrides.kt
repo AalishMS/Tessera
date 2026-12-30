@@ -8,6 +8,8 @@ import com.aalish.tessera.core.model.PanelShape
 import com.aalish.tessera.core.model.ThemeMode
 import com.aalish.tessera.core.model.WidgetConfig
 import com.aalish.tessera.core.model.wearing
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /** Applies render.opts ("look=Dots;style=ring;key=value"). Keys that are not part of the look become widget options. */
 fun WidgetConfig.overridden(opts: String?): WidgetConfig {
@@ -32,4 +34,21 @@ fun WidgetConfig.overridden(opts: String?): WidgetConfig {
         }
     }
     return x
+}
+
+/** The moment the sheets show: 18 March 2026, at render.time ("23:58") if that is given. */
+fun renderNow(): ZonedDateTime {
+    val (h, m) = System.getProperty("render.time")?.takeIf { it.isNotBlank() }?.split(':')?.map { it.toInt() } ?: listOf(10, 9)
+    return ZonedDateTime.of(2026, 3, 18, h, m, 36, 0, ZoneId.of("Europe/Lisbon"))
+}
+
+/**
+ * One pass per name in render.looks ("Clean;Dots;Dots, light"): the text to add to the file name and the overrides.
+ * Several looks in one run are much quicker than one run each.
+ */
+fun renderPasses(): List<Pair<String, String?>> {
+    val opts = System.getProperty("render.opts")?.takeIf { it.isNotBlank() }
+    val looks = System.getProperty("render.looks")?.split(';')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+    if (looks.isEmpty()) return listOf("" to opts)
+    return looks.map { "-" + it.lowercase().replace(Regex("[^a-z]+"), "-") to listOfNotNull("look=$it", opts).joinToString(";") }
 }

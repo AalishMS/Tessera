@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Renders widget faces to PNG contact sheets without a device.
 # Usage: tools/render.sh [only=a,b] [mode=styles|looks|sizes] [sizes=2x2,4x2] [opts='k=v;k=v'] [out=dir]
+#                         [looks='Clean;Dots;Pixel'] [time=23:58]      several looks in one run; another time of day
 # Usage: tools/render.sh check [only=a,b]     draws every style at extreme sizes and with no data
 set -euo pipefail
 cd "$(dirname "$0")/.."
