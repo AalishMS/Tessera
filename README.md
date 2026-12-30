@@ -2,6 +2,8 @@
 
 Home screen widgets for Android 12 and newer. 36 widgets, 74 designs, each in three ways of drawing: smooth, dots and pixels. All drawn by the app itself, all resizable to any size, all coloured from your wallpaper.
 
+**[See them all on the website](https://aalishms.github.io/Tessera/)**, where you can switch the look, change the wallpaper and drag a widget to any size.
+
 ![Four home screens: Dots, Pixel, Dots in light, and Clean](docs/hero.webp)
 
 *Drawn by the app's own renderer over its built-in photos (`tools/render.sh hero`), not screenshots.*
@@ -39,6 +41,7 @@ tools/phone.sh                     # build the debug app and install it (PHONE=<
 tools/render.sh only=moon          # draw a widget's designs to renders/ without a device
 tools/render.sh check              # draw everything at extreme sizes and with no data, in three looks
 tools/generate.sh                  # rerun after adding or renaming a widget
+tools/render.sh site               # redraw the pictures on the website
 ```
 
 The release build is signed with the local debug key. Use your own key before publishing it anywhere.
@@ -48,6 +51,10 @@ The release build is signed with the local debug key. Use your own key before pu
 Each widget is one draw function on a `Scene`, measured in dp. The gallery, the editor, the launcher and the test renders all call that same function, so the preview is what you get. On the launcher, the face is one bitmap, with Android's own views on top for anything that moves or can be tapped.
 
 `docs/FACES.md` explains how to write a new one. `docs/PHOTOS.md` credits the built-in pictures. A silent stand-in for a music app ships in debug builds: `adb shell am start -n com.aalish.tessera/.dev.FakePlayer`.
+
+## Website
+
+`site/` is a static page with no build step, published to GitHub Pages by `.github/workflows/pages.yml` on every push to `main` that changes it. To see it locally: `python3 -m http.server -b 127.0.0.1 -d site`.
 
 ## Credits
 

@@ -33,9 +33,11 @@ tools/render.sh only=sun time=23:58             # another time of day
 tools/render.sh only=clock_digital clock=24 alarm=none   # 24-hour time; alarm=30 sets the next alarm 30 hours from now
 tools/render.sh check [only=a,b]                # every style, in three looks, at extreme sizes and with no data; no output = pass
 tools/render.sh hero                            # docs/hero.webp, the README picture
+tools/render.sh site                            # the website's pictures and colours; only=music,pixel-fuji redraws those sheets or looks
 tools/generate.sh                               # after adding, renaming or restyling a widget
 uv run tools/build_fonts.py ~/.cache/tessera-fonts   # after changing fonts or icons
 uv run tools/fetch_photos.py ~/.cache/tessera-photos # after changing the built-in photos
+uv run tools/site_fonts.py ~/.cache/tessera-fonts    # then, if the dot or pixel lettering changed, the website's copy
 ```
 
 `-Prender.only=<ids>` with `--tests "*PhoneSheet*"` renders the tighter cell sizes of a 5-column phone to `renders/<id>-phone.png`. `renders/` and `dist/` are git-ignored.
@@ -86,7 +88,14 @@ Do not edit these by hand:
 
 - By `tools/generate.sh`: `core/provider/Providers.kt`, `res/values/faces.xml`, `res/xml/face_*.xml`, `res/drawable-nodpi/pick_*.webp`, and the manifest block between the `generated:providers` markers.
 - By `tools/build_fonts.py`: `FontTable.kt`, `IconTable.kt` and the font files.
+- By `tools/render.sh site`: `site/faces/` and `site/faces.js`. By `tools/site_fonts.py`: `site/fonts/`.
 - By `tools/fetch_photos.py`: `core/data/PhotoTable.kt`, `assets/photos/` and `docs/PHOTOS.md`.
+
+### Website
+
+`site/` is plain HTML, CSS and JS, and a push to `main` that touches it deploys it to https://aalishms.github.io/Tessera/. `SiteFaces.kt` draws every widget in ten looks (Smooth and Pixel on four wallpapers, Dots light and dark) and writes the palette the app picks for each wallpaper to `faces.js`, so the page uses the app's real colours. Run `tools/render.sh site` after a design changes. The page draws only the running clock itself, copying the Classic digital clock.
+
+The numbers on the page (widgets, designs, typefaces, shapes, backgrounds) are typed into `index.html`. A new widget appears at the end of its group until it is placed in `SHELVES` in `app.js`. `card.png` is a screenshot of the top of the page at 1200x630.
 
 ### Launcher workarounds that look removable but are not
 

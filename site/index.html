@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en" data-grain="pixel" data-wall="leaves">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tessera, home screen widgets for Android</title>
+<meta name="description" content="36 home screen widgets for Android, drawn smooth, in dots or in pixels, and coloured from your wallpaper. No account, no ads, no analytics.">
+<meta name="theme-color" content="#96dbff">
+<link rel="canonical" href="https://aalishms.github.io/Tessera/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tessera, home screen widgets for Android">
+<meta property="og:description" content="36 widgets, drawn smooth, in dots or in pixels, and coloured from your wallpaper.">
+<meta property="og:url" content="https://aalishms.github.io/Tessera/">
+<meta property="og:image" content="https://aalishms.github.io/Tessera/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/flex.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/pixel-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="faces/leaves.webp" as="image">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#widgets">Skip to the widgets</a>
+
+<main>
+<section class="home" aria-label="Tessera">
+  <canvas class="wall" data-wall aria-hidden="true"></canvas>
+  <div class="cells">
+    <div class="title cut">
+      <h1>Tessera</h1>
+      <p>36 home screen widgets for Android, drawn smooth, in dots or in pixels, and coloured from your wallpaper.</p>
+      <div class="actions">
+        <a class="button cut" href="https://github.com/AalishMS/Tessera">View on GitHub</a>
+        <a class="button quiet cut" href="#widgets">See the widgets</a>
+      </div>
+    </div>
+    <canvas class="t-moon" data-home="moon" role="img" aria-label="Moon widget: full in 4 days"></canvas>
+    <canvas class="t-clock" data-clock role="img" aria-label="Digital clock widget, showing your time"></canvas>
+    <canvas class="t-analog" data-home="analog" role="img" aria-label="Analog clock widget with a ring of sixty marks"></canvas>
+    <canvas class="t-month wide" data-home="month" role="img" aria-label="Month widget: March, with the 18th marked"></canvas>
+    <canvas class="t-month phone" data-home="month-s" role="img" aria-label="Month widget: March, with the 18th marked"></canvas>
+    <canvas class="t-music wide" data-home="music" role="img" aria-label="Now playing widget with album art and controls"></canvas>
+    <canvas class="t-music phone" data-home="music-s" role="img" aria-label="Now playing widget with album art and controls"></canvas>
+    <canvas class="t-forecast" data-home="forecast" role="img" aria-label="Forecast widget: 21 degrees, rain at 4 pm"></canvas>
+    <canvas class="t-battery" data-home="battery" role="img" aria-label="Battery widget at 76 percent"></canvas>
+  </div>
+  <noscript><p class="noscript cut">The widgets on this page are drawn with JavaScript. There is a <a href="https://github.com/AalishMS/Tessera#readme">picture of them on GitHub</a>.</p></noscript>
+</section>
+
+<section class="ways page">
+  <h2>One moon, drawn three ways</h2>
+  <div class="moon">
+    <canvas data-moon="smooth" role="img" aria-label="The left third of the moon, drawn smooth"></canvas>
+    <canvas data-moon="dots" role="img" aria-label="The middle of the moon, drawn in dots"></canvas>
+    <canvas data-moon="pixel" role="img" aria-label="The right third of the moon, drawn in pixels"></canvas>
+  </div>
+  <div class="way">
+    <h3 class="f-smooth">Smooth</h3>
+    <p>Clean shapes and type, with 16 typefaces, nine panel shapes and six backgrounds to choose from.</p>
+    <h3 class="f-dots">Dots</h3>
+    <p>A dot-matrix display with its own lettering, icons and weather pictures. One thing glows red: today, the current hour, the last lit dot.</p>
+    <h3 class="f-pixel">Pixels</h3>
+    <p>The same widgets as pixel art, down to the stepped corners. The one loud colour is the opposite of your wallpaper’s.</p>
+  </div>
+</section>
+
+<section class="sizes page">
+  <div class="stage cut">
+    <canvas class="wall" data-wall aria-hidden="true"></canvas>
+    <div class="plot">
+      <div class="holes" aria-hidden="true"></div>
+      <canvas class="sized" role="img"></canvas>
+      <button class="grip" type="button" aria-describedby="grip-help"><span class="sr">Resize the widget</span></button>
+    </div>
+  </div>
+  <div class="about">
+    <h2>Drag it to any size</h2>
+    <p id="grip-help">Pull the corner, or use the arrow keys. Widgets don’t stretch: each one lays itself out again, from a single cell to the full width of your screen.</p>
+    <p class="readout"><output aria-live="polite"></output></p>
+    <div class="picker" role="group" aria-label="Widget to resize"></div>
+  </div>
+</section>
+
+<section class="colour page">
+  <h2>Your wallpaper picks the colours</h2>
+  <p>Tessera reads the wallpaper and mixes a palette from it, in light and dark. Choose a picture and this page wears the colours the app would. Dots stay black, white and red on any wallpaper, and you can always pick a colour yourself.</p>
+  <div class="slabs" role="group" aria-label="Wallpaper"></div>
+</section>
+
+<section class="gallery page" id="widgets">
+  <h2>All 36 widgets</h2>
+  <p>There are 74 designs between them. Tap a widget to see its next one.</p>
+  <div class="groups"></div>
+</section>
+
+<section class="last page">
+  <div class="private">
+    <h2>Private</h2>
+    <p>No account, no ads, no analytics. The app talks to one service, Open-Meteo, for the weather and for finding places, and rounds your location to about a kilometre before asking.</p>
+  </div>
+  <div class="get cut">
+    <h2>Get it</h2>
+    <p>There is no download yet, so you build it yourself. You need the Android SDK and a phone with Android 12 or newer.</p>
+    <pre tabindex="0"><code>git clone https://github.com/AalishMS/Tessera.git
+cd Tessera
+./gradlew :app:assembleRelease
+adb install app/build/outputs/apk/release/app-release.apk</code></pre>
+    <a class="button cut" href="https://github.com/AalishMS/Tessera">View on GitHub</a>
+  </div>
+</section>
+</main>
+
+<footer class="page">
+  <p>Every widget here except the running clock was drawn by the app itself, with sample data. The wallpapers are by Anna Atkins, Katsushika Hokusai, <a href="https://unsplash.com/photos/liiqOto_Dw8">Fré Sonneveld</a> and <a href="https://unsplash.com/photos/l98YXp1X8dA">Paul Earle</a>, the red umbrella by <a href="https://unsplash.com/photos/1vYkQVDWXl0">Gabriel Santiago</a>. <a href="https://github.com/AalishMS/Tessera/blob/main/docs/PHOTOS.md">All picture credits</a>.</p>
+  <p>Set in Google Sans Flex, and in dot and pixel lettering built from Departure Mono and Jersey 10, all under the SIL Open Font License.</p>
+</footer>
+
+<form class="dock cut" aria-label="How this page looks">
+  <div class="dock-in cut">
+    <fieldset class="grains">
+      <legend class="sr">Drawn in</legend>
+      <label class="f-smooth"><input type="radio" name="grain" value="smooth"><span class="cut">Smooth</span></label>
+      <label class="f-dots"><input type="radio" name="grain" value="dots"><span class="cut">Dots</span></label>
+      <label class="f-pixel"><input type="radio" name="grain" value="pixel" checked><span class="cut">Pixels</span></label>
+    </fieldset>
+    <fieldset class="walls">
+      <legend class="sr">Wallpaper</legend>
+    </fieldset>
+  </div>
+</form>
+</body>
+</html>
