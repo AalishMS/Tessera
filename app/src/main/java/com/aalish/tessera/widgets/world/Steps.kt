@@ -1,11 +1,12 @@
 package com.aalish.tessera.widgets.world
 
-import android.graphics.Path
 import android.graphics.RectF
 import com.aalish.tessera.core.data.StepsInfo
 import com.aalish.tessera.core.draw.Align
+import com.aalish.tessera.core.draw.MARK
 import com.aalish.tessera.core.draw.Scene
-import com.aalish.tessera.core.draw.Voice
+import com.aalish.tessera.core.draw.dial
+import com.aalish.tessera.core.draw.meter
 import com.aalish.tessera.core.model.Action
 import com.aalish.tessera.core.model.Category
 import com.aalish.tessera.core.model.Need
@@ -55,40 +56,9 @@ internal class Walk(val st: StepsInfo, unit: String) {
     fun short(n: Int): String = if (n >= 10_000) "${(n / 1000f).roundToInt()}k" else if (n >= 1000) "${"%.1f".format(n / 1000f)}k" else "$n"
 }
 
-/** Rounded bars on a shared baseline. [hot] is the highlighted index; [mark] draws a dashed reference line. */
-/** Names for the last [n] days ending today: "Thu" when a bar has room for it, else "T". */
-internal fun Scene.dayLabels(n: Int, width: Float): List<String> {
-    val long = width / n.coerceAtLeast(1) >= 30
-    return List(n) { i -> format("EEE", d.now.minusDays((n - 1 - i).toLong())).let { if (long) it else it.take(1) } }
-}
-
-internal fun Scene.barChart(r: RectF, values: List<Float>, labels: List<String>?, hot: Int, top: Float, mark: Float? = null, tone: Int = c.accent, quiet: Int = c.soft, maxBar: Float = 26f) {
-    val n = values.size
-    if (n == 0 || r.width() < 10) return
-    val labelH = if (labels != null) 17f else 0f
-    val plot = RectF(r.left, r.top, r.right, r.bottom - labelH)
-    val slot = plot.width() / n
-    val bw = min(slot * 0.62f, maxBar)
-    val scale = max(top, 1f)
-    if (mark != null && mark <= scale) {
-        val y = plot.bottom - plot.height() * (mark / scale)
-        strokePath(Path().apply { var x = plot.left; while (x < plot.right) { moveTo(x, y); lineTo(min(x + 3.5f, plot.right), y); x += 8f } }, 1.3f, c.faint, round = true)
-    }
-    for (i in 0 until n) {
-        val x = plot.left + slot * (i + 0.5f)
-        val bh = plot.height() * (values[i] / scale).coerceIn(0f, 1f)
-        val rad = min(bw / 2, 7f)
-        val col = if (i == hot) tone else quiet
-        if (values[i] <= 0f) circle(x, plot.bottom - min(bw / 2, 2f), min(bw / 2, 2f), c.track)
-        else rect(RectF(x - bw / 2, plot.bottom - max(bh, min(bw, 5f)), x + bw / 2, plot.bottom), col, rad)
-        labels?.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { text(it, x, r.bottom, 11.5f, if (i == hot) c.text else c.dim, Align.Center, if (i == hot) 700 else 500) }
-    }
-}
-
 private fun Scene.goalRing(k: Walk, x: Float, y: Float, r: Float): Float {
     val sw = (r * 0.17f).coerceIn(4.5f, 15f)
-    ring(x, y, r - sw / 2, sw, c.track)
-    if (k.f > 0.004f) arc(x, y, r - sw / 2, 0f, 360f * k.f, sw, c.accent)
+    dial(x, y, r - sw / 2, sw, k.f, tip = c.pop)
     return r - sw
 }
 
@@ -99,21 +69,22 @@ private fun Scene.stepsRing(k: Walk) {
     if (a.width() >= a.height() * 1.9f || (sideCard(a) && a.height() >= 100)) {
         val r = min(a.height() / 2, a.width() * 0.3f)
         val inner = goalRing(k, a.left + r, cy, r)
-        icon(if (k.done) "check" else "footprint", a.left + r, cy, (inner * 0.95f).coerceAtMost(34f), c.accent, !k.done)
+        icon(if (k.done) "check" else "footprint", a.left + r, cy, (inner * 0.95f).coerceAtMost(44f), c.text, !k.done)
         val x = a.left + r * 2 + min(22f, a.width() * 0.07f)
         val tw = a.right - x
         val roomy = a.height() >= 100
-        val size = fit(k.count, tw, min(a.height() * 0.3f, 34f), 600)
+        val size = fit(k.count, tw, min(a.height() * if (roomy) 0.32f else 0.42f, 44f), 600)
         val dh = digitH(size, 600)
         if (roomy) {
             text("Steps", x, cy - dh / 2 - 12, 13.5f, c.dim, maxW = tw)
-            text(k.count, x - size * 0.03f, cy + dh / 2 + 2, size, weight = 600, voice = show(size))
+            text(k.count, x, cy + dh / 2 + 2, size, weight = 600, voice = show(size))
             val both = "${k.left}, ${k.distance}"
             val sub = if (measure(both, 12f) <= tw) both else k.left
             text(sub, x, cy + dh / 2 + 23, shrink(sub, tw, 13f), c.dim, maxW = tw)
         } else if (a.height() >= 52) {
-            text(k.count, x - size * 0.03f, cy + 1, size, weight = 600, voice = show(size))
-            text("of ${k.goalText}", x, cy + 17, 12.5f, c.dim, maxW = tw)
+            val top = cy - (dh + 19) / 2
+            text(k.count, x, top + dh, size, weight = 600, voice = show(size))
+            text("of ${k.goalText}", x, top + dh + 19, 12.5f, c.dim, maxW = tw)
         } else textMid(k.count, x, cy, size, weight = 600, voice = show(size))
         return
     }
@@ -126,7 +97,7 @@ private fun Scene.stepsRing(k: Walk) {
     val dh = digitH(size, 600)
     val sub = inner >= 38
     val mid = y + if (sub) inner * 0.02f else 0f
-    if (inner >= 34) icon(if (k.done) "check" else "footprint", cx, mid - dh / 2 - inner * 0.3f, (inner * 0.3f).coerceIn(14f, 26f), c.accent, !k.done)
+    if (inner >= 34) icon(if (k.done) "check" else "footprint", cx, mid - dh / 2 - inner * 0.3f, (inner * 0.3f).coerceIn(14f, 26f), c.dim, !k.done)
     textMid(k.count, cx, mid, size, align = Align.Center, weight = 600, voice = show(size))
     if (sub) text("of ${k.goalText}", cx, mid + dh / 2 + 17, 12f, c.dim, Align.Center, maxW = inner * 1.5f)
     if (foot) text(k.distance, cx, a.bottom, 13f, c.dim, Align.Center, 600, maxW = a.width())
@@ -137,66 +108,82 @@ private fun Scene.stepsRing(k: Walk) {
 private fun Scene.stepsNumber(k: Walk) {
     val a = box
     if (a.height() < 100) {
-        val size = fit(k.count, a.width() * (if (a.width() >= 200) 0.5f else 1f), min(a.height() * 0.44f, 34f), 600)
+        val bar = a.height() >= 50
+        val room = a.height() - if (bar) 15f else 0f
+        val far = a.width() >= 200
+        val size = fit(k.count, a.width() * (if (far) 0.62f else 1f), min(room, 52f), 600)
         val dh = digitH(size, 600)
-        val bar = a.height() >= 56
-        val mid = if (bar) cy - 6 else cy
-        val nw = textMid(k.count, a.left - size * 0.03f, mid, size, weight = 600, voice = show(size))
-        if (a.width() >= 200) textMid(k.left, a.left + nw + 12, mid + dh * 0.1f, 13.5f, c.dim, maxW = a.right - a.left - nw - 12)
-        if (bar) { rect(RectF(a.left, a.bottom - 5, a.right, a.bottom), c.track, 2.5f); if (k.f > 0) rect(RectF(a.left, a.bottom - 5, (a.left + a.width() * k.f).coerceAtLeast(a.left + 5), a.bottom), c.accent, 2.5f) }
+        val base = a.top + room / 2 + dh / 2
+        val nw = text(k.count, a.left, base, size, weight = 600, voice = show(size))
+        if (far) text(k.left, a.right, base, shrink(k.left, a.width() - nw - 12, 13f, 600), c.dim, Align.End, 600, maxW = a.width() - nw - 12)
+        if (bar) goalBar(k, a, size)
         return
     }
-    icon("footprint", a.left + 8, a.top + 9, 18f, c.accent, true)
-    text("Steps", a.left + 23, a.top + 13.5f, 13.5f, c.dim, weight = 600)
-    if (a.width() >= 150) text(k.distance, a.right, a.top + 13.5f, 13f, c.dim, Align.End)
-    val barY = a.bottom - 2.5f
-    val base = barY - 14
-    text(k.left, a.left, base, shrink(k.left, a.width(), 14.5f, 600), if (k.done) c.accent else c.text, weight = 600, maxW = a.width())
-    if (a.width() >= 200) text("${k.percent}% of ${k.goalText}", a.right, base, 13f, c.dim, Align.End)
-    val zoneBot = base - 27
-    val size = fit(k.count, a.width(), min(zoneBot - a.top - 28, a.width() * 0.34f).coerceAtLeast(14f), 600)
-    text(k.count, a.left - size * 0.04f, zoneBot, size, weight = 600, voice = show(size))
-    rect(RectF(a.left, barY - 2.5f, a.right, barY + 2.5f), c.track, 2.5f)
-    if (k.f > 0) rect(RectF(a.left, barY - 2.5f, (a.left + a.width() * k.f).coerceAtLeast(a.left + 5), barY + 2.5f), c.accent, 2.5f)
+    val hw = text("Steps", a.left, a.top + 12, 13.5f, c.dim, weight = 600)
+    if (a.width() - hw >= measure(k.distance, 13f) + 12) text(k.distance, a.right, a.top + 12, 13f, c.dim, Align.End)
+    val size = fit(k.count, a.width(), a.height() * if (a.width() >= 200) 0.5f else 0.55f, 600)
+    val dh = digitH(size, 600)
+    val wide = a.width() >= 200
+    if (wide || !grainy) {
+        val base = a.bottom - 22
+        val note = if (wide) "${k.percent}% of ${k.goalText}" else ""
+        text(k.left, a.left, base, shrink(k.left, a.width(), 13.5f, 600), c.dim, weight = 600, maxW = a.width())
+        if (wide) text(note, a.right, base, 13f, c.dim, Align.End)
+        val low = base - 24
+        text(k.count, a.left, if (wide) (a.top + 24 + low + dh) / 2 - size * 0.05f else low, size, weight = 600, voice = show(size))
+        goalBar(k, a, size)
+        return
+    }
+    // The number, and under it the way to the goal as a board in marks that keep to its grid.
+    val base = a.top + 28 + dh
+    text(k.count, a.left, base, size, weight = 600, voice = show(size))
+    text(k.left, a.left, base + 22, shrink(k.left, a.width(), 13.5f, 600), c.dim, weight = 600, maxW = a.width())
+    board(RectF(a.left, base + 36, a.right, a.bottom), k.f, textCell(size, 600).let { if (it < 5.5f) it * 2 else it }.coerceAtLeast(pitch))
+}
+
+/** The goal as a line of marks as large as the dots of the number set at [size]. */
+private fun Scene.goalBar(k: Walk, a: RectF, size: Float) {
+    val th = (textCell(size, 600) * MARK).coerceIn(5f, 9f)
+    meter(RectF(a.left, a.bottom - th, a.right, a.bottom), k.f, tip = c.pop)
 }
 
 // ---- week and day bars ---------------------------------------------------------------------------------------------
 
 private fun Scene.stepsBars(k: Walk, week: Boolean) {
     val a = box
-    val head = a.height() >= 104
-    var top = a.top
-    var left = a.left
-    if (!head) {
+    val r: RectF
+    if (a.height() < 104) {
         // A row: the count on the left, the bars beside it.
         if (a.width() < 200) { stepsNumber(k); return }
-        val lw = a.width() * 0.34f
-        val size = fit(k.count, lw, min(a.height() * 0.36f, 30f), 600)
+        val lw = a.width() * 0.36f
+        val sub = if (week) "of ${k.goalText}" else k.distance
         val two = a.height() >= 52
-        if (two) {
-            text(k.count, a.left - size * 0.03f, cy + 2, size, weight = 600, voice = show(size))
-            text(if (week) "of ${k.goalText}" else k.distance, a.left, cy + 19, 12.5f, c.dim, maxW = lw)
-        } else textMid(k.count, a.left - size * 0.03f, cy, size, weight = 600, voice = show(size))
-        left = a.left + lw + 14
+        val size = fit(k.count, lw, min(a.height() * 0.5f, 34f), 600)
+        val dh = digitH(size, 600)
+        val top = cy - (dh + if (two) 20f else 0f) / 2
+        text(k.count, a.left, top + dh, size, weight = 600, voice = show(size))
+        if (two) text(sub, a.left, top + dh + 19, 12.5f, c.dim, maxW = lw)
+        r = RectF(a.left + lw + 16, a.top, a.right, a.bottom)
+    } else {
+        val side = if (week) "of ${k.goalText}" else k.distance
+        val beside = a.width() >= 200
+        val size = fit(k.count, a.width() * (if (beside) 0.6f else 1f), min(a.height() * 0.2f, 40f), 600)
+        val dh = digitH(size, 600)
+        text(k.count, a.left, a.top + dh, size, weight = 600, voice = show(size))
+        val sw = measure(k.count, size, 600, show(size))
+        if (beside) text(side, a.right, a.top + dh, 13f, c.dim, Align.End)
+        else if (a.height() >= 140) text(side, a.left, a.top + dh + 18, 12.5f, c.dim, maxW = a.width())
+        else if (a.width() - sw > measure(side, 12.5f) + 8) text(side, a.right, a.top + dh, 12.5f, c.dim, Align.End)
+        r = RectF(a.left, a.top + dh + if (!beside && a.height() >= 140) 30f else 16f, a.right, a.bottom)
     }
-    if (head) {
-        val size = fit(k.count, a.width() * 0.62f, min(22f, a.height() * 0.15f), 600)
-        val nw = text(k.count, a.left - size * 0.03f, a.top + digitH(size, 600), size, weight = 600, voice = show(size))
-        val sub = if (week) "today" else "steps"
-        if (a.width() - nw > measure(sub, 13f) + 10) text(sub, a.left + nw + 7, a.top + digitH(size, 600), 13f, c.dim)
-        if (a.width() >= 210) text(if (week) "Goal ${k.goalText}" else k.distance, a.right, a.top + digitH(size, 600), 13f, c.dim, Align.End)
-        top = a.top + digitH(size, 600) + 16
-    }
-    val r = RectF(left, top, a.right, a.bottom)
+    val named = a.height() >= 72
     if (week) {
         val vals = k.st.week.takeLast(7).map { it.toFloat() }
-        val n = vals.size
-        val labels = dayLabels(n, r.width())
-        barChart(r, vals, if (a.height() >= 76) labels else null, n - 1, max(vals.maxOrNull() ?: 0f, k.goal * 1.05f), k.goal.toFloat(), quiet = c.soft)
+        barChart(r, vals, if (named) dayLabels(vals.size, r.width()) else null, vals.size - 1, max(vals.maxOrNull() ?: 0f, k.goal * 1.05f), k.goal.toFloat())
     } else {
-        val hrs = k.st.hours.take(24).map { it.toFloat() }
-        val labels = List(hrs.size) { i -> if (i % 6 == 0 && i > 0 && r.width() >= 110) (if (d.use24h) "%02d".format(i) else "${if (i % 12 == 0) 12 else i % 12}${if (i < 12) "am" else "pm"}") else "" }
-        barChart(r, hrs, if (a.height() >= 76) labels else null, d.now.hour, max(hrs.maxOrNull() ?: 0f, 200f), quiet = c.soft, maxBar = 9f)
+        val hrs = List(24) { k.st.hours.getOrElse(it) { 0 }.toFloat() }
+        val labels = List(24) { i -> if (i % 6 == 0 && i > 0 && r.width() >= 110) (if (d.use24h) "%02d".format(i) else "${if (i % 12 == 0) 12 else i % 12}${if (i < 12) "am" else "pm"}") else "" }
+        barChart(r, hrs, if (named) labels else null, d.now.hour, max(hrs.maxOrNull() ?: 0f, 200f))
     }
 }
 
@@ -206,18 +193,20 @@ private fun Scene.stepsSmall(k: Walk) {
     val a = box
     val t = if (w < 76) k.short(k.st.today) else k.count
     if (style == "number" || s < 64) {
-        val size = fit(t, w - (if (s < 64) 14f else pad * 2), min(s * 0.24f, 22f), 600)
-        if (s >= 64) icon("footprint", cx, a.top + 11, 20f, c.accent, true)
-        textMid(t, cx, if (s >= 64) cy + 3 else cy - 3, size, align = Align.Center, weight = 600, voice = show(size), maxW = w - 8)
-        val by = if (s >= 64) a.bottom - 3 else cy + s * 0.26f
-        val l = if (s >= 64) a.left else cx - s * 0.28f
-        val r = if (s >= 64) a.right else cx + s * 0.28f
-        rect(RectF(l, by - 2.2f, r, by + 2.2f), c.track, 2.2f)
-        if (k.f > 0) rect(RectF(l, by - 2.2f, (l + (r - l) * k.f).coerceAtLeast(l + 4.4f), by + 2.2f), c.accent, 2.2f)
+        val roomy = s >= 64
+        val r = if (roomy) a else RectF(cx - s * 0.36f, a.top, cx + s * 0.36f, a.bottom)
+        val size = fit(t, r.width(), min(s * 0.3f, 26f), 600)
+        val dh = digitH(size, 600)
+        val block = dh + 15 + if (roomy) 30f else 0f
+        val top = cy - block / 2
+        if (roomy) icon("footprint", cx, top + 10, 20f, c.dim, true)
+        text(t, cx, top + block - 15, size, align = Align.Center, weight = 600, voice = show(size), maxW = w - 8)
+        meter(RectF(r.left, top + block - 5, r.right, top + block), k.f, tip = c.pop)
         return
     }
     val r = min(a.width(), a.height() - 22) / 2
     val inner = goalRing(k, cx, a.top + r, r)
-    icon(if (k.done) "check" else "footprint", cx, a.top + r, (inner * 1.0f).coerceAtMost(24f), c.accent, !k.done)
-    text(t, cx, a.bottom, fit(t, a.width(), 11.5f, 600).coerceAtMost(16f), align = Align.Center, weight = 600, voice = show(16f), maxW = a.width())
+    icon(if (k.done) "check" else "footprint", cx, a.top + r, (inner * 1.0f).coerceAtMost(24f), c.text, !k.done)
+    val size = fit(t, a.width(), 12f, 600)
+    text(t, cx, a.bottom, size, align = Align.Center, weight = 600, voice = show(size), maxW = a.width())
 }

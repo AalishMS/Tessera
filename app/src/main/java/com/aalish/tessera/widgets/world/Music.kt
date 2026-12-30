@@ -1,39 +1,49 @@
 package com.aalish.tessera.widgets.world
 
-import android.graphics.Matrix
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.SweepGradient
 import com.aalish.tessera.core.color.WColors
 import com.aalish.tessera.core.color.alpha
 import com.aalish.tessera.core.color.mix
+import com.aalish.tessera.core.color.tone
 import com.aalish.tessera.core.data.MediaInfo
 import com.aalish.tessera.core.draw.Align
 import com.aalish.tessera.core.draw.Anim
 import com.aalish.tessera.core.draw.Scene
-import com.aalish.tessera.core.draw.Shapes
 import com.aalish.tessera.core.draw.Voice
+import com.aalish.tessera.core.draw.columns
+import com.aalish.tessera.core.draw.dial
+import com.aalish.tessera.core.draw.halftone
+import com.aalish.tessera.core.draw.meter
+import com.aalish.tessera.core.draw.pixelated
 import com.aalish.tessera.core.model.Action
 import com.aalish.tessera.core.model.Category
 import com.aalish.tessera.core.model.Need
 import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.PanelMode
+import com.aalish.tessera.core.model.PanelShape
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.StyleSpec
 import com.aalish.tessera.core.model.WidgetSpec
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private const val WHITE = -0x1
 private const val BLACK = -0x1000000
-private const val SHELLAC = 0xFF101013.toInt()
 
-/** What is playing, with controls. There is no progress bar: the widget cannot tick, so it would lie. */
+/**
+ * What is playing, with controls. The position is only as fresh as the last redraw, so a playing track asks for one every
+ * minute, and it is shown as a bar without a time that would be wrong seconds later.
+ */
 val musicSpec = WidgetSpec(
     id = "music", name = "Now playing", category = Category.Media,
     blurb = "The song that is playing, its artwork and the controls.",
     cols = 4, rows = 2,
-    styles = listOf(StyleSpec("card", "Art card"), StyleSpec("cover", "Cover"), StyleSpec("vinyl", "Vinyl"), StyleSpec("strip", "Minimal"), StyleSpec("controls", "Controls")),
+    styles = listOf(StyleSpec("cover", "Cover"), StyleSpec("card", "Art card"), StyleSpec("strip", "Words")),
     options = listOf(
         OptionSpec.Toggle("tint", "Colours from album art", true),
         OptionSpec.Toggle("motion", "Animated equaliser", true),
@@ -43,6 +53,7 @@ val musicSpec = WidgetSpec(
     val m = d.media
     if (m == null) { panel(); needs("music_note", "Allow media access", Action.Page("permissions/Media")); return@WidgetSpec }
     val k = Deck(m)
+    if (k.playing && k.at != null) staleAfter(Refresh.Minute)
     val seed = m.artSeed
     val colors = if (cfg.flag("tint", true) && seed != null && !k.idle) WColors.resolve(cfg, seed, c.dark, !c.dark) else c
     recolored(colors) {
@@ -50,11 +61,10 @@ val musicSpec = WidgetSpec(
         tapAll(if (m.pkg.isNotBlank()) Action.App(m.pkg) else Action.Media("toggle"))
         when {
             s < 64 || (s < 100 && w < 150) -> musicMini(k)
-            style == "cover" -> musicCover(k)
-            style == "vinyl" -> { panel(); musicVinyl(k) }
-            style == "strip" -> { panel(); musicStrip(k) }
-            style == "controls" -> { panel(); musicControls(k) }
-            else -> { panel(); musicCard(k) }
+            style == "strip" -> { panel(); musicWords(k) }
+            style == "card" -> { panel(); musicCard(k) }
+            grainy -> { panel(); coverMarks(k) }
+            else -> musicCover(k)
         }
     }
 }
@@ -65,376 +75,366 @@ private class Deck(val m: MediaInfo) {
     val artist: String = if (idle) m.app else m.artist.ifBlank { m.album.ifBlank { m.app } }
     val playing = m.playing && !idle
     val art = if (idle) null else m.art
-    val length: String = if (m.durationMs > 0 && !idle) (m.durationMs / 1000).let { "%d:%02d".format(it / 60, it % 60) } else ""
+    /** How far into the track, when the player says. */
+    val at: Float? = if (!idle && m.durationMs > 0 && m.positionMs >= 0) (m.positionMs.toFloat() / m.durationMs).coerceIn(0f, 1f) else null
+    val glyph get() = if (playing) "pause" else "play_arrow"
 }
 
 /** Space inside the panel at [ip] from its edge, or the safe box when the panel is a blob. */
 private fun Scene.inner(ip: Float): RectF = when (cfg.shape) {
-    com.aalish.tessera.core.model.PanelShape.Rounded, com.aalish.tessera.core.model.PanelShape.Squircle, com.aalish.tessera.core.model.PanelShape.Ticket -> RectF(ip, ip, w - ip, h - ip)
+    PanelShape.Rounded, PanelShape.Squircle, PanelShape.Ticket -> RectF(ip, ip, w - ip, h - ip)
     else -> box
 }
 
-private fun Scene.cover(k: Deck, r: RectF, radius: Float) {
+// ---- pieces ---------------------------------------------------------------------------------------------------------------
+
+/** One mark of the picture. */
+private fun Scene.artPitch(r: RectF) = crisp((min(r.width(), r.height()) / 34f).coerceIn(2.6f, 4.5f))
+
+/** The album art inside [shape], in the marks of the look. Without art a silent or a busy equaliser stands in. */
+private fun Scene.picture(k: Deck, r: RectF, shape: Path, bars: RectF = r, pop: Int? = null) {
     val b = k.art
-    if (b != null) { image(b, r, radius); return }
-    path(Shapes.squircle(r, radius), c.soft)
-    icon(if (k.idle) "music_note" else "album", r.centerX(), r.centerY(), min(r.width(), r.height()) * 0.42f, c.onSoft, true)
+    when {
+        b == null && grainy -> {
+            val n = (bars.width() / (pitch * 3.3f)).roundToInt().coerceAtLeast(3)
+            val seed = k.title.hashCode() % 97
+            columns(bars, List(n) { if (k.idle) 0f else 0.5f + 0.24f * sin(it * 1.7f + seed) + 0.2f * sin(it * 0.61f + seed * 2) }, pitch * 1.3f) { if (k.idle) c.track else lit }
+        }
+        b == null -> { path(shape, c.soft); icon(if (k.idle) "music_note" else "album", bars.centerX(), bars.centerY(), min(bars.width(), bars.height()) * 0.42f, c.onSoft, true) }
+        dotted -> halftone(b, r, shape, artPitch(r), c.text, 0, pop)
+        blocky -> pixelated(b, r, shape, artPitch(r) * 1.1f, 14)
+        else -> image(b, r, shape)
+    }
 }
 
-/** Equaliser with its bottom-left at [x],[base]; nothing when paused. */
+/** Equaliser with its bottom-left at [x],[base]; nothing when paused. It moves smoothly, so only the smooth look has it. */
 private fun Scene.eq(k: Deck, x: Float, base: Float, color: Int = c.accent, size: Float = 14f) {
-    if (k.playing) motion(Anim.Equalizer, RectF(x, base - size, x + size * 1.15f, base), color)
+    if (k.playing && !grainy) motion(Anim.Equalizer, RectF(x, base - size, x + size * 1.15f, base), color)
+}
+
+/** The position in the track from [l] to [r], centred on [y]. */
+private fun Scene.track(k: Deck, l: Float, r: Float, y: Float, color: Int = c.accent, track: Int = c.track, tip: Int = c.pop) {
+    val at = k.at ?: return
+    val t = if (grainy) 2.6f else 2f
+    meter(RectF(l, y - t, r, y + t), at, color, track, tip)
 }
 
 /** Title over artist. [anchor] -1 puts the block's top at [y], 0 its middle, 1 its bottom. */
 private fun Scene.titles(
     k: Deck, left: Float, y: Float, width: Float, size: Float = 15f, ink: Int = c.text, dim: Int = c.dim,
-    lines: Int = 1, align: Align = Align.Start, anchor: Int = 0,
+    lines: Int = 1, align: Align = Align.Start, anchor: Int = 0, floor: Float = Float.MAX_VALUE,
 ) {
     if (width < 20) return
     val sub = k.artist.isNotBlank()
-    // A single line gives up a little size before it gives up letters.
-    val (sz, face) = if (lines == 1) shrinkShow(k.title, width, size, 600, min(size, 13f)) else size to show(size)
-    val th = paragraph(k.title, left, 0f, width, sz, ink, align, 600, face, lines, 1.12f, measureOnly = true)
+    // One line gives up some size before it wraps, and wraps before it gives up letters.
+    val (one, oneFace) = snugShow(k.title, width, size, 600, min(size, if (lines > 1) size * 0.8f else 12f))
+    // A word too long for the line would be broken in the middle, so then one shortened line does better.
+    val single = measure(k.title, one, 600, oneFace) <= width + 0.5f || lines == 1 || k.title.split(' ').any { measure(it, 12f, 600) > width }
+    val sz = if (single) one else fitParagraph(k.title, width, size * 0.8f * 1.12f * lines + 2, 12f, size * 0.86f, 600, show(size * 0.8f), 1.12f)
+    val face = if (single) oneFace else show(sz)
+    val n = if (single) 1 else lines
+    val th = paragraph(k.title, left, 0f, width, sz, ink, align, 600, face, n, 1.12f, measureOnly = true)
     val block = th + if (sub) 17.5f else 0f
-    val top = when (anchor) { -1 -> y; 1 -> y - block; else -> y - block / 2 }
-    paragraph(k.title, left, top, width, sz, ink, align, 600, face, lines, 1.12f)
+    val top = min(when (anchor) { -1 -> y; 1 -> y - block; else -> y - block / 2 }, floor - block)
+    paragraph(k.title, left, top, width, sz, ink, align, 600, face, n, 1.12f)
     val x = when (align) { Align.Start -> left; Align.Center -> left + width / 2; Align.End -> left + width }
-    if (sub) text(k.artist, x, top + th + 14.5f, shrink(k.artist, width, 12.5f), dim, align, maxW = width)
+    if (sub) text(k.artist, x, top + th + 14.5f, snug(k.artist, width, 13f), dim, align, maxW = width)
 }
 
-/**
- * Previous, play or pause, and next across [r]. [n] is how many to show: 1 is play alone, 2 adds next.
- * Play sits on a disc when [disc] is a colour.
- */
-private fun Scene.transport(
-    k: Deck, r: RectF, n: Int, align: Align = Align.Center, big: Float = min(r.height(), 44f),
-    ink: Int = c.text, disc: Int? = c.accent, onDisc: Int = c.onAccent,
-) {
+/** Play or pause on its disc: the one solid shape on the widget. */
+private fun Scene.play(k: Deck, x: Float, y: Float, dia: Float, disc: Int = c.accent, onDisc: Int = c.onAccent) {
+    circle(x, y, dia / 2, disc)
+    icon(k.glyph, x, y, dia * 0.56f, onDisc, true)
+    val r = max(dia / 2 + 4, 20f)
+    tap(RectF(x - r, y - r, x + r, y + r), Action.Media("toggle"), r)
+}
+
+/** Previous, play or pause, and next across [r]. [n] is how many to show: 1 is play alone, 2 adds next. */
+private fun Scene.transport(k: Deck, r: RectF, n: Int, align: Align = Align.Center, big: Float = min(r.height(), 44f), ink: Int = c.text, disc: Int = c.accent, onDisc: Int = c.onAccent) {
     val ops = when { k.idle || n <= 1 -> listOf("toggle"); n == 2 -> listOf("toggle", "next"); else -> listOf("prev", "toggle", "next") }
     val slot = min(r.width() / ops.size, big * 1.3f)
     val dia = min(big, slot - 2)
-    val glyph = min(big * 0.64f, slot * 0.8f)
-    fun edge(op: String) = (slot - if (op == "toggle") dia else glyph * 0.7f) / 2
+    val glyph = min(big * 0.6f, slot * 0.8f)
+    fun edge(op: String) = (slot - if (op == "toggle") dia else glyph * if (grainy) 0.9f else 0.7f) / 2
     val total = slot * ops.size
     val x0 = when (align) { Align.Start -> r.left - edge(ops.first()); Align.End -> r.right - total + edge(ops.last()); Align.Center -> r.centerX() - total / 2 }
     val y = r.centerY()
     ops.forEachIndexed { i, op ->
         val x = x0 + slot * (i + 0.5f)
-        if (op == "toggle") {
-            if (disc != null) circle(x, y, dia / 2, disc)
-            icon(if (k.playing) "pause" else "play_arrow", x, y, if (disc != null) dia * 0.6f else dia * 0.84f, if (disc != null) onDisc else ink, true)
-        } else icon(if (op == "prev") "skip_previous" else "skip_next", x, y, glyph, ink, true)
-        tap(RectF(x - slot / 2, min(r.top, y - 20), x + slot / 2, max(r.bottom, y + 20)), Action.Media(op), 20f)
+        if (op == "toggle") play(k, x, y, dia, disc, onDisc)
+        else {
+            icon(if (op == "prev") "skip_previous" else "skip_next", x, y, glyph, ink, true)
+            tap(RectF(x - slot / 2, min(r.top, y - 20), x + slot / 2, max(r.bottom, y + 20)), Action.Media(op), 20f)
+        }
     }
 }
 
-private fun buttons(width: Float) = when { width >= 290 -> 3; width >= 262 -> 2; else -> 1 }
+private fun buttons(width: Float) = when { width >= 290 -> 3; width >= 240 -> 2; else -> 1 }
 
-/** The rest of a one-row face, right of whatever picture it starts with: titles, then the controls. */
-private fun Scene.rowRest(k: Deck, tx: Float, a: RectF, ink: Int = c.text, dim: Int = c.dim, disc: Int? = c.accent, onDisc: Int = c.onAccent) {
-    val n = buttons(a.width())
-    val bw = (if (k.idle) 1 else n) * 44f
-    transport(k, RectF(a.right - bw, a.top, a.right, a.bottom), n, Align.End, 38f, ink, disc, onDisc)
-    titles(k, tx, a.centerY(), a.right - bw - 10 - tx, 15f, ink, dim)
-}
-
-/** A column beside a tall picture: equaliser on top, titles in the middle, controls at the foot. */
-private fun Scene.sideColumn(k: Deck, tx: Float, a: RectF) {
-    val tw = a.right - tx
-    val timed = k.length.isNotEmpty() && tw >= 96
-    val ctl = min(44f, a.height() * 0.3f)
-    transport(k, RectF(tx, a.bottom - ctl, a.right, a.bottom), if (tw >= 118) 3 else 2, Align.Start, min(ctl, 42f))
-    val bottom = a.bottom - ctl - 8
-    val size = (tw * 0.14f).coerceIn(15f, 20f)
-    fun two(top: Float) = bottom - top >= size * 2.2f + 17
-    // The top line (length, equaliser) gives way when a long title needs its row to wrap.
-    val head = (timed || k.playing) && !(measure(k.title, size, 600, show(size)) > tw && !two(a.top + 24) && two(a.top + 2))
-    val top = a.top + if (head) 24f else 2f
-    if (head) {
-        eq(k, a.right - 16, a.top + 15)
-        if (timed) text(k.length, tx, a.top + 13, 12.5f, c.dim)
-    }
-    titles(k, tx, (top + bottom) / 2, tw, size, lines = if (two(top)) 2 else 1)
+/** The rest of a one-row face, right of whatever picture it starts with: titles and controls, over the position. */
+private fun Scene.rowRest(k: Deck, a: RectF, across: Float = a.width(), size: Float = 16f) {
+    val foot = if (k.at != null && a.height() >= 60) 13f else 0f
+    val n = buttons(across)
+    val bw = (if (k.idle) 1 else n) * 42f
+    val top = RectF(a.left, a.top, a.right, a.bottom - foot)
+    transport(k, RectF(a.right - bw, top.top, a.right, top.bottom), n, Align.End, 38f)
+    titles(k, a.left, top.centerY(), a.width() - bw - 10, size, lines = if (top.height() >= 56 && a.width() - bw < 110) 2 else 1)
+    if (foot > 0) track(k, a.left, a.right, a.bottom - 3)
 }
 
 // ---- tiny: the cover and one button ---------------------------------------------------------------------------------------
 
 private fun Scene.musicMini(k: Deck) {
-    val b = k.art
-    val pictured = b != null && style != "strip" && style != "controls"
-    if (b != null && pictured) {
-        val p = shapePath()
-        image(b, full(), p)
-        path(p, BLACK.alpha(0.16f))
-        val r = min(s * 0.27f, 20f)
-        circle(cx, cy, r, BLACK.alpha(0.46f))
-        icon(if (k.playing) "pause" else "play_arrow", cx, cy, r * 1.25f, WHITE, true)
-    } else {
-        panel()
-        val r = min(s * 0.3f, 24f)
-        circle(cx, cy, r, c.accent)
-        icon(if (k.playing) "pause" else "play_arrow", cx, cy, r * 1.2f, c.onAccent, true)
-    }
     tapAll(Action.Media("toggle"))
+    if (k.art != null && style != "strip") {
+        val r = min(s * 0.27f, 20f)
+        val p = panelOutline()
+        if (grainy) {
+            panel()
+            // The marks keep clear of the button instead of running under it.
+            picture(k, full(), Path(p).apply { op(ringOf(cx, cy, r + 3), Path.Op.DIFFERENCE) }, pop = c.pop)
+        } else picture(k, full(), p)
+        play(k, cx, cy, r * 2, if (grainy) c.accent else WHITE, if (grainy) c.onAccent else 0xFF101013.toInt())
+        return
+    }
+    panel()
+    val r = min(min(box.width(), box.height()) / 2, 34f)
+    val at = k.at
+    if (at != null) dial(cx, cy, r - 2.5f, 5f, at, tip = c.pop)
+    play(k, cx, cy, if (at != null) min(r * 1.36f, (r - 9) * 2) else r * 1.7f)
+}
+
+private fun ringOf(x: Float, y: Float, r: Float) = Path().apply { addCircle(x, y, r, Path.Direction.CW) }
+
+// ---- cover: the art is the widget -----------------------------------------------------------------------------------------
+
+private fun Scene.musicCover(k: Deck) {
+    val p = panelOutline()
+    val b = k.art
+    if (b != null) image(b, full(), p) else path(p, mix(c.accent, BLACK, 0.62f))
+    val a = box
+    val dim = WHITE.alpha(0.86f)
+    val ink = 0xFF101013.toInt()
+    val off = WHITE.alpha(0.3f)
+    if (h < 100) {
+        path(p, BLACK, linear(0f, 0f, w, 0f, BLACK.alpha(0.78f), BLACK.alpha(0.66f), BLACK.alpha(0.34f), stops = floatArrayOf(0f, 0.55f, 1f)))
+        val n = buttons(a.width())
+        val bw = (if (k.idle) 1 else n) * 42f
+        transport(k, RectF(a.right - bw, a.top, a.right, a.bottom), n, Align.End, 38f, WHITE, WHITE, ink)
+        titles(k, a.left, cy, a.width() - bw - 12, 17f, WHITE, dim, lines = 2)
+        return
+    }
+    val wideOne = a.width() >= 226
+    val tallOne = !wideOne && a.height() >= 230
+    val foot = (if (k.at != null) 14f else 0f) + if (tallOne) 54f else 0f
+    val words = 58f + foot
+    // Black from just above the words down, whatever the picture does there.
+    path(p, BLACK, linear(0f, 0f, 0f, h, BLACK.alpha(0f), BLACK.alpha(0.06f), BLACK.alpha(0.7f), BLACK.alpha(0.86f), stops = floatArrayOf(0f, ((h - words - 60) / h).coerceIn(0.05f, 0.7f), ((h - words) / h).coerceIn(0.2f, 0.85f), 1f)))
+    if (b == null) icon("music_note", cx, a.top + (a.height() - words) / 2, min(s * 0.3f, 64f), WHITE.alpha(0.7f), true)
+    eq(k, a.left, a.top + 15, WHITE)
+    track(k, a.left, a.right, a.bottom - 2.5f, WHITE, off, WHITE)
+    val base = a.bottom - if (k.at != null) 14f else 0f
+    when {
+        wideOne -> {
+            val n = if (a.width() >= 270) 3 else 2
+            val bw = if (k.idle) 42f else if (n == 3) 126f else 86f
+            transport(k, RectF(a.right - bw, base - 42, a.right, base), n, Align.End, 42f, WHITE, WHITE, ink)
+            titles(k, a.left, base - 21, a.width() - bw - 14, 20f, WHITE, dim, lines = 2, floor = base)
+        }
+        tallOne -> {
+            transport(k, RectF(a.left, base - 44, a.right, base), 3, Align.Start, 42f, WHITE, WHITE, ink)
+            titles(k, a.left, base - 56, a.width(), 20f, WHITE, dim, lines = 2, anchor = 1)
+        }
+        else -> {
+            play(k, a.right - 19, a.top + 19, 38f, WHITE, ink)
+            titles(k, a.left, base, a.width(), 17f, WHITE, dim, lines = 2, anchor = 1)
+        }
+    }
+}
+
+/**
+ * The cover in dots and pixels: the picture runs to three edges of the panel and breaks up towards the words, which sit
+ * on the bare panel and so always read.
+ */
+private fun Scene.coverMarks(k: Deck) {
+    val a = box
+    if (h < 100) {
+        // Side by side, breaking up to the right.
+        val small = w < 220
+        val aw = if (small) h * 0.66f else min(w * 0.34f, h * 1.7f)
+        val r = 19f
+        val hole = if (small) RectF(aw * 0.5f - r, cy - r, aw * 0.5f + r, cy + r) else null
+        bleed(k, RectF(0f, 0f, aw, h), hole, right = true)
+        val rest = RectF(aw + if (small) 8f else 12f, a.top, a.right, a.bottom)
+        if (!small) { rowRest(k, rest, if (rest.width() >= 250) 300f else 250f, 18f); return }
+        play(k, aw * 0.5f, cy, r * 2 - 4)
+        val foot = if (k.at != null) 13f else 0f
+        titles(k, rest.left, (a.top + a.bottom - foot) / 2, rest.width(), 15f, lines = 2)
+        if (foot > 0) track(k, rest.left, rest.right, a.bottom - 3)
+        return
+    }
+    val foot = if (k.at != null) 17f else 0f
+    if (a.width() >= 226) {
+        val split = a.bottom - 40 - foot - 8
+        bleed(k, RectF(0f, 0f, w, split))
+        track(k, a.left, a.right, split + 9)
+        val n = if (a.width() >= 270) 3 else 2
+        val bw = if (k.idle) 40f else if (n == 3) 122f else 82f
+        transport(k, RectF(a.right - bw, a.bottom - 38, a.right, a.bottom + 2), n, Align.End, 40f)
+        titles(k, a.left, a.bottom - 18, a.width() - bw - 14, 22f)
+        return
+    }
+    val tallOne = a.height() >= 230
+    val ctl = if (tallOne) 54f else 0f
+    val two = tallOne && a.width() < 160
+    val words = if (two) 58f else 40f
+    val split = a.bottom - ctl - foot - words - 6
+    val dia = 40f
+    val bx = a.right - dia / 2
+    val by = split - dia / 2
+    bleed(k, RectF(0f, 0f, w, split), if (tallOne) null else RectF(bx - dia / 2 - 4, by - dia / 2 - 4, bx + dia / 2 + 4, by + dia / 2 + 4))
+    track(k, a.left, a.right, split + 9)
+    titles(k, a.left, a.bottom - ctl + 2, a.width(), if (tallOne) 20f else 18f, lines = if (two) 2 else 1, anchor = 1)
+    if (tallOne) transport(k, RectF(a.left, a.bottom - 42, a.right, a.bottom), 3, Align.Start, 42f)
+    else play(k, bx, by, dia)
+}
+
+/** The picture filling [r] to the edges of the panel, breaking up over its last rows (or columns), clear of [hole]. */
+private fun Scene.bleed(k: Deck, r: RectF, hole: RectF? = null, right: Boolean = false) {
+    val b = k.art
+    val shape = Path().apply { addRect(r, Path.Direction.CW); op(panelOutline(), Path.Op.INTERSECT) }
+    val gap = hole?.let { ringOf(it.centerX(), it.centerY(), it.width() / 2) }
+    if (b == null) {
+        val edge = pad
+        gap?.let { shape.op(it, Path.Op.DIFFERENCE) }
+        clipped(shape) { picture(k, r, shape, RectF(r.left + edge, r.top + edge, r.right - if (right) 0f else edge, r.bottom - if (right) edge else 4f)) }
+        return
+    }
+    if (dotted) {
+        // Dimmed towards the words before it becomes dots, so the dots shrink away.
+        val q = 2f
+        val lost = if (c.text.tone() > 50) BLACK else WHITE
+        val copy = Bitmap.createBitmap((r.width() * q).toInt().coerceAtLeast(1), (r.height() * q).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        onto(Canvas(copy).apply { scale(q, q); translate(-r.left, -r.top) }) {
+            image(b, r, Path().apply { addRect(r, Path.Direction.CW) })
+            val from = if (right) r.left + r.width() * 0.6f else r.top + r.height() * 0.66f
+            rect(r, BLACK, shader = if (right) linear(from, 0f, r.right, 0f, lost.alpha(0f), lost) else linear(0f, from, 0f, r.bottom, lost.alpha(0f), lost))
+        }
+        gap?.let { shape.op(it, Path.Op.DIFFERENCE) }
+        halftone(copy, r, shape, artPitch(r), c.text, 0, if (k.at == null) c.pop else null)
+        return
+    }
+    // Pixels drop out in an ordered pattern: a quarter, a half, then three quarters of them.
+    val cell = artPitch(r) * 1.1f
+    val cols = (r.width() / cell).roundToInt().coerceAtLeast(1)
+    val rows = (r.height() / cell).roundToInt().coerceAtLeast(1)
+    val cw = r.width() / cols
+    val ch = r.height() / rows
+    val n = 4
+    val keep = Path()
+    for (j in 0 until rows) for (i in 0 until cols) {
+        val deep = if (right) i - (cols - n) else j - (rows - n)
+        val x = if (right) j else i
+        val on = when (deep) { 0 -> x % 4 != 1; 1 -> (x + 1) % 2 == 0; 2 -> x % 2 == 0; 3 -> x % 4 == 2; else -> true }
+        if (deep >= 0 && on) keep.addRect(r.left + i * cw, r.top + j * ch, r.left + (i + 1) * cw, r.top + (j + 1) * ch, Path.Direction.CW)
+    }
+    keep.addRect(r.left, r.top, if (right) r.right - n * cw else r.right, if (right) r.bottom else r.bottom - n * ch, Path.Direction.CW)
+    keep.op(panelOutline(), Path.Op.INTERSECT)
+    gap?.let { keep.op(it, Path.Op.DIFFERENCE) }
+    pixelated(b, r, keep, cell, 14)
 }
 
 // ---- art card -------------------------------------------------------------------------------------------------------------
+
+private fun Scene.cover(k: Deck, r: RectF, radius: Float) = picture(k, r, outline(r, radius), pop = if (k.at == null) c.pop else null)
 
 private fun Scene.musicCard(k: Deck) {
     if (h < 100) {
         val ip = 10f
         val a = inner(ip)
         val side = a.height()
-        val art = RectF(a.left, a.top, a.left + side, a.bottom)
+        // Next to a square there would be too little left for the words, so there the cover is cropped upright.
+        val art = RectF(a.left, a.top, a.left + if (a.width() - side - 12 < 128) min(side, a.width() * 0.35f) else side, a.bottom)
         cover(k, art, innerRadius(ip))
-        val tx = art.right + 12
-        if (a.right - tx - 52 >= 56) { rowRest(k, tx, a); return }
-        // No room for a button column: the cover is the button.
-        val r = min(side * 0.22f, 16f)
-        if (k.art == null) {
-            path(Shapes.squircle(art, innerRadius(ip)), c.soft)
-            icon("play_arrow", art.centerX(), art.centerY(), r * 2f, c.onSoft, true)
-        } else {
-            circle(art.centerX(), art.centerY(), r, BLACK.alpha(0.46f))
-            icon(if (k.playing) "pause" else "play_arrow", art.centerX(), art.centerY(), r * 1.25f, WHITE, true)
-        }
         tap(art, Action.Media("toggle"))
-        titles(k, tx, a.centerY(), a.right - tx, 13.5f, lines = 2)
+        val rest = RectF(art.right + 11, a.top + 2, a.right, a.bottom - 2)
+        if (rest.width() >= 128) { rowRest(k, rest, a.width()); return }
+        // No room for a button: the cover is the button, and the words get the rest.
+        val foot = if (k.at != null) 13f else 0f
+        titles(k, rest.left, (rest.top + rest.bottom - foot) / 2, rest.width(), 15f, lines = 2)
+        if (foot > 0) track(k, rest.left, rest.right, rest.bottom - 3)
         return
     }
     if (w >= h * 1.3f) {
-        val ip = if (h >= 150) 14f else 12f
+        val ip = if (h >= 150) 16f else 12f
         val a = inner(ip)
-        val side = min(a.height(), a.width() * 0.46f)
-        val below = a.height() - side
-        val tx = a.left + side + 16
-        if (below < 46) {
-            cover(k, RectF(a.left, a.top + below / 2, a.left + side, a.top + below / 2 + side), innerRadius(ip))
-            sideColumn(k, tx, a)
-            return
-        }
-        // The cover cannot reach the full height, so the controls take the strip underneath it.
-        cover(k, RectF(a.left, a.top, a.left + side, a.top + side), innerRadius(ip))
+        val side = min(a.height(), a.width() * 0.48f)
+        val tx = a.left + side + 18
         val tw = a.right - tx
-        eq(k, a.right - 16, a.top + 15)
-        titles(k, tx, a.top + side - 1, tw, 16f, lines = ((side - 40) / 19f).toInt().coerceIn(1, 3), anchor = 1)
-        transport(k, RectF(a.left, a.top + side + 8, a.right, a.bottom), 3, Align.Center, min(below - 10, 42f))
+        cover(k, RectF(a.left, cy - side / 2, a.left + side, cy + side / 2), innerRadius(ip))
+        val top = cy - side / 2
+        val bottom = cy + side / 2
+        val ctl = min(42f, side * 0.32f)
+        eq(k, a.right - 16, top + 15)
+        transport(k, RectF(tx, bottom - ctl, a.right, bottom), if (tw >= 112) 3 else 2, Align.Start, ctl)
+        val bar = k.at != null && side >= 110
+        val low = bottom - ctl - if (bar) 26f else 10f
+        if (bar) track(k, tx, a.right, bottom - ctl - 16)
+        val head = if (k.playing && !grainy) 20f else 0f
+        titles(k, tx, (top + head + low) / 2, tw, (tw * 0.16f).coerceIn(16f, 24f), lines = if (low - top - head >= 56) 2 else 1)
         return
     }
-    val ip = if (w >= 150) 12f else 10f
+    val ip = if (w >= 150) 14f else 11f
     val a = inner(ip)
+    val bar = k.at != null
     if (a.width() >= 132 && a.height() < a.width() * 1.45f && a.height() < 240) {
         // Roughly square: cover with play and next stacked beside it, titles along the bottom.
-        val side = min(a.height() - 44, a.width() - 52)
+        val side = min(a.height() - 44 - if (bar) 16f else 0f, a.width() - 52)
         if (side < 56) { musicMini(k); return }
         val art = RectF(a.left, a.top, a.left + side, a.top + side)
         cover(k, art, innerRadius(ip))
-        val bx = (art.right + a.right) / 2 + 2
-        val disc = min(a.right - art.right - 8, 42f)
-        circle(bx, art.top + disc / 2, disc / 2, c.accent)
-        icon(if (k.playing) "pause" else "play_arrow", bx, art.top + disc / 2, disc * 0.6f, c.onAccent, true)
-        tap(RectF(art.right, a.top - ip, w, art.top + disc + 6), Action.Media("toggle"), 20f)
+        val disc = min(a.right - art.right - 10, 40f)
+        val bx = a.right - disc / 2
+        play(k, bx, art.top + disc / 2, disc)
         if (!k.idle) {
-            icon("skip_next", bx, art.bottom - 15, 26f, c.text, true)
+            icon("skip_next", bx, art.bottom - 13, 24f, c.text, true)
             tap(RectF(art.right, art.bottom - 40, w, art.bottom + 6), Action.Media("next"), 20f)
         }
-        titles(k, a.left, a.bottom, a.width(), 15f, lines = if (a.bottom - art.bottom >= 62) 2 else 1, anchor = 1)
+        if (bar) track(k, a.left, a.right, a.bottom - 3)
+        titles(k, a.left, (art.bottom + a.bottom - if (bar) 10f else 0f) / 2 + 1, a.width(), 18f)
         return
     }
-    // Tall or narrow: a centred stack, like the player it stands in for.
-    val ctl = 42f
-    val side = min(a.width(), a.height() - 44 - ctl - 6)
+    // Tall or narrow: a stack, like the player it stands in for.
+    val ctl = 40f
+    val most = a.height() - 44 - ctl - 4
+    val fits = bar && min(a.width(), most - 16) >= a.width() * 0.9f
+    val side = min(a.width(), most - if (fits) 16f else 0f)
     if (side < 56) { musicMini(k); return }
     val big = a.width() >= 200
     val art = RectF(cx - side / 2, a.top, cx + side / 2, a.top + side)
-    cover(k, art, innerRadius(ip))
-    val mid = (art.bottom + a.bottom - ctl) / 2
-    titles(k, a.left, mid, a.width(), if (big) 18f else 15f, align = Align.Center)
-    transport(k, RectF(if (big) cx - 84 else a.left, a.bottom - ctl, if (big) cx + 84 else a.right, a.bottom), if (a.width() >= 96) 3 else 1, Align.Center, min(ctl, 40f))
+    picture(k, art, outline(art, innerRadius(ip)), pop = if (fits) null else c.pop)
+    val low = a.bottom - ctl - if (fits) 18f else 0f
+    titles(k, a.left, (art.bottom + low) / 2, a.width(), if (big) 22f else 16f, align = if (big) Align.Start else Align.Center)
+    if (fits) track(k, a.left, a.right, a.bottom - ctl - 12)
+    transport(k, RectF(if (big) cx - 84 else a.left, a.bottom - ctl, if (big) cx + 84 else a.right, a.bottom), if (a.width() >= 96) 3 else 1, Align.Center, ctl)
 }
 
-// ---- cover: the art is the widget -----------------------------------------------------------------------------------------
+// ---- words: the title as large as it goes ---------------------------------------------------------------------------------
 
-private fun Scene.musicCover(k: Deck) {
-    val p = shapePath()
-    val b = k.art
-    if (b != null) image(b, full(), p)
-    else path(p, BLACK, linear(0f, 0f, w, h, mix(c.accent, BLACK, 0.3f), mix(c.accent2, BLACK, 0.62f)))
-    // Dark enough at the foot for white type, barely there at the top.
-    path(p, BLACK, linear(0f, 0f, 0f, h, BLACK.alpha(0.2f), BLACK.alpha(0.1f), BLACK.alpha(0.74f), stops = floatArrayOf(0f, 0.38f, 1f)))
+private fun Scene.musicWords(k: Deck) {
     val a = box
-    val dim = WHITE.alpha(0.8f)
-    val ink = SHELLAC
-    when {
-        h < 100 -> {
-            path(p, BLACK.alpha(0.2f))
-            rowRest(k, a.left, a, WHITE, dim, WHITE, ink)
-        }
-        a.width() >= 226 -> {
-            if (b == null) icon("music_note", a.right - 22, a.top + 22, 40f, WHITE.alpha(0.5f), true)
-            eq(k, a.left, a.top + 15, WHITE)
-            val bw = if (k.idle) 44f else 132f
-            transport(k, RectF(a.right - bw, a.bottom - 44, a.right, a.bottom), 3, Align.End, 42f, WHITE, WHITE, ink)
-            titles(k, a.left, a.bottom, a.width() - bw - 14, 19f, WHITE, dim, lines = 2, anchor = 1)
-        }
-        a.height() >= 230 -> {
-            if (b == null) icon("music_note", cx, a.top + (a.height() - 110) / 2, min(s * 0.3f, 72f), WHITE.alpha(0.5f), true)
-            eq(k, a.left, a.top + 15, WHITE)
-            transport(k, RectF(a.left, a.bottom - 44, a.right, a.bottom), 3, Align.Start, 42f, WHITE, WHITE, ink)
-            titles(k, a.left, a.bottom - 56, a.width(), 19f, WHITE, dim, lines = 2, anchor = 1)
-        }
-        else -> {
-            eq(k, a.left, a.top + 15, WHITE)
-            val disc = 38f
-            circle(a.right - disc / 2, a.top + disc / 2, disc / 2, WHITE)
-            icon(if (k.playing) "pause" else "play_arrow", a.right - disc / 2, a.top + disc / 2, disc * 0.6f, ink, true)
-            tap(RectF(a.right - disc - 8, 0f, w, a.top + disc + 8), Action.Media("toggle"), 20f)
-            titles(k, a.left, a.bottom, a.width(), 16f, WHITE, dim, lines = 2, anchor = 1)
-        }
-    }
-}
-
-// ---- vinyl ----------------------------------------------------------------------------------------------------------------
-
-private fun Scene.record(k: Deck, x: Float, y: Float, r: Float) {
-    circle(x, y, r, SHELLAC)
-    val step = max(r * 0.05f, 2.4f)
-    var g = r * 0.95f
-    while (g > r * 0.44f) { ring(x, y, g, 0.6f, WHITE.alpha(0.075f)); g -= step }
-    // Two soft highlights opposite each other, the way light falls across grooves.
-    val t = 0x00FFFFFF
-    val sheen = SweepGradient(x, y, intArrayOf(t, WHITE.alpha(0.17f), t, t, WHITE.alpha(0.12f), t, t), floatArrayOf(0f, 0.09f, 0.18f, 0.5f, 0.59f, 0.68f, 1f))
-    sheen.setLocalMatrix(Matrix().apply { setRotate(-62f, x, y) })
-    circle(x, y, r, BLACK, sheen)
-    ring(x, y, r - 0.6f, 1.2f, WHITE.alpha(0.1f))
-    val lr = r * 0.39f
-    val b = k.art
-    if (b != null) image(b, RectF(x - lr, y - lr, x + lr, y + lr), Path().apply { addCircle(x, y, lr, Path.Direction.CW) })
-    else { circle(x, y, lr, c.accent); if (lr >= 16) icon("music_note", x, y - lr * 0.48f, lr * 0.5f, c.onAccent, true) }
-    ring(x, y, lr, 1f, BLACK.alpha(0.4f))
-    circle(x, y, max(r * 0.04f, 2.2f), 0xFFECE8E1.toInt())
-}
-
-private fun Scene.musicVinyl(k: Deck) {
-    val a = box
-    // Let the record run off the panel's edge, except where there is no edge to run off.
-    val crop = !c.clear && !round
-    // A blob panel is as wide as it is tall, whatever the cell is: it always takes the stacked layout.
-    if (h < 100 && !round) {
-        val r = if (crop) h * 0.6f else a.height() / 2
-        val dx = if (crop) r * 0.46f else a.left + r
-        clipped(shapePath()) { record(k, dx, cy, r) }
-        tap(RectF(0f, 0f, dx + r, h), Action.Media("toggle"))
-        rowRest(k, dx + r + 12, a)
-        return
-    }
-    if (w >= h * 1.3f && !round) {
-        val r = if (crop) min(h * 0.62f, w * 0.31f) else min(a.height() / 2, w * 0.24f)
-        val dx = if (crop) r * 0.68f else a.left + r
-        clipped(shapePath()) { record(k, dx, cy, r) }
-        tap(RectF(0f, 0f, dx + r, h), Action.Media("toggle"))
-        sideColumn(k, dx + r + 16, a)
-        return
-    }
-    // Tall: the record hangs from the top, titles and controls underneath.
-    val row = a.height() >= 190 && a.width() >= 96
-    val foot = 40f + if (row) 46f else 0f
-    val edge = a.bottom - foot - 10
-    val r = if (crop) min(w * 0.46f, edge * 0.62f) else min(a.width() / 2, (edge - a.top) / 2)
-    if (r < 30) { musicMini(k); return }
-    val dy = if (crop) edge - r else a.top + r
-    clipped(shapePath()) { record(k, cx, dy, r) }
-    tap(RectF(0f, 0f, w, edge), Action.Media("toggle"))
-    if (row) {
-        titles(k, a.left, edge + 10, a.width(), 15f, align = Align.Center, anchor = -1)
-        transport(k, RectF(a.left, a.bottom - 40, a.right, a.bottom), 3, Align.Center, 38f)
-    } else {
-        // No room for a row of controls: play rides on the record's edge and the titles keep the full width.
-        val disc = 40f
-        val bx = min(cx + r * 0.72f, a.right - disc / 2)
-        val by = min(dy + r * 0.72f, edge - disc / 2 + 6)
-        circle(bx, by, disc / 2 + 3, if (c.bg ushr 24 > 200) c.bg else SHELLAC)
-        circle(bx, by, disc / 2, c.accent)
-        icon(if (k.playing) "pause" else "play_arrow", bx, by, disc * 0.6f, c.onAccent, true)
-        tap(RectF(bx - 26, by - 26, bx + 26, by + 26), Action.Media("toggle"), 26f)
-        titles(k, a.left, a.bottom + 2, a.width(), 15f, anchor = 1)
-    }
-}
-
-// ---- minimal: the words ---------------------------------------------------------------------------------------------------
-
-private fun Scene.musicStrip(k: Deck) {
-    val a = box
-    if (h < 100) {
-        var tx = a.left
-        if (k.playing && a.width() >= 190) { eq(k, a.left, cy + 8, size = 16f); tx += 30 }
-        rowRest(k, tx, a, disc = c.soft, onDisc = c.onSoft)
-        return
-    }
-    var lx = a.left
-    if (k.playing) { eq(k, a.left, a.top + 14); lx += 24 }
-    val timed = k.length.isNotEmpty() && a.width() >= 150
-    text(if (k.idle) "Music" else k.m.app.ifBlank { "Now playing" }, lx, a.top + 12.5f, 13f, c.dim, weight = 600, maxW = a.right - lx - if (timed) 44f else 0f)
-    if (timed) text(k.length, a.right, a.top + 12.5f, 12.5f, c.dim, Align.End)
+    if (h < 100) { rowRest(k, a, size = 24f); return }
     val ctl = 40f
-    transport(k, RectF(a.left, a.bottom - ctl, a.right, a.bottom), if (a.width() >= 100) 3 else 2, Align.Start, 38f)
-    val top = a.top + 26
-    val bottom = a.bottom - ctl - 10
-    val zone = bottom - top
-    val sub = k.artist.isNotBlank()
-    val size = fitParagraph(k.title, a.width(), zone - if (sub) 20f else 0f, 14f, min(34f, a.width() * 0.16f), 600, Voice.Display, 1.08f)
-    val th = paragraph(k.title, a.left, 0f, a.width(), size, weight = 600, voice = Voice.Display, lineHeight = 1.08f, measureOnly = true)
-    val y = top + (zone - th - if (sub) 20f else 0f) / 2
-    paragraph(k.title, a.left - size * 0.03f, y, a.width(), size, weight = 600, voice = Voice.Display, lineHeight = 1.08f)
-    if (sub) text(k.artist, a.left, y + th + 16, shrink(k.artist, a.width(), 13.5f), c.dim, maxW = a.width())
-}
-
-// ---- controls first -------------------------------------------------------------------------------------------------------
-
-private fun Scene.musicControls(k: Deck) {
-    val a = box
-    val gap = 6f
-    fun button(r: RectF, op: String) {
-        val hero = op == "toggle"
-        val m = min(r.width(), r.height())
-        // Play is a pill; while playing it squares up, so the state reads from the shape as well as the glyph.
-        val rad = if (hero && k.playing) m * 0.3f else m / 2
-        rect(r, if (hero) c.accent else c.soft, rad)
-        val name = when (op) { "prev" -> "skip_previous"; "next" -> "skip_next"; else -> if (k.playing) "pause" else "play_arrow" }
-        icon(name, r.centerX(), r.centerY(), min(m * 0.56f, if (hero) 38f else 30f), if (hero) c.onAccent else c.onSoft, true)
-        tap(r, Action.Media(op), rad)
-    }
-    fun across(r: RectF) {
-        val n = if (k.idle) 1 else if (r.width() >= 150) 3 else if (r.width() >= 92) 2 else 1
-        val ops = when (n) { 3 -> listOf("prev" to 1f, "toggle" to 1.5f, "next" to 1f); 2 -> listOf("toggle" to 1.4f, "next" to 1f); else -> listOf("toggle" to 1f) }
-        val unit = (r.width() - gap * (n - 1)) / ops.sumOf { it.second.toDouble() }.toFloat()
-        var x = r.left
-        for ((op, wt) in ops) { button(RectF(x, r.top, x + unit * wt, r.bottom), op); x += unit * wt + gap }
-    }
-    if (h < 100) {
-        val words = a.width() >= 250
-        val bl = if (words) a.left + a.width() * 0.42f else a.left
-        if (words) titles(k, a.left, cy, bl - a.left - 12)
-        across(RectF(bl, a.top, a.right, a.bottom))
-        return
-    }
-    if (w >= h * 1.3f) {
-        val th = 32f
-        cover(k, RectF(a.left, a.top, a.left + th, a.top + th), 9f)
-        val tx = a.left + th + 10
-        eq(k, a.right - 16, a.top + th / 2 + 7)
-        text(k.title, tx, a.top + 13, 14.5f, weight = 600, voice = show(14.5f), maxW = a.right - tx - 26)
-        if (k.artist.isNotBlank()) text(k.artist, tx, a.top + 29, 12.5f, c.dim, maxW = a.right - tx - 26)
-        across(RectF(a.left, a.top + th + 12, a.right, a.bottom))
-        return
-    }
-    titles(k, a.left, a.top, a.width(), 14.5f, anchor = -1)
-    val top = a.top + 44
-    if (k.idle || a.bottom - top < 96) { across(RectF(a.left, top, a.right, a.bottom)); return }
-    val ph = (a.bottom - top - gap) * 0.58f
-    button(RectF(a.left, top, a.right, top + ph), "toggle")
-    val half = (a.width() - gap) / 2
-    button(RectF(a.left, top + ph + gap, a.left + half, a.bottom), "prev")
-    button(RectF(a.right - half, top + ph + gap, a.right, a.bottom), "next")
+    val beside = a.width() >= 220
+    val bar = k.at != null
+    val bw = if (k.idle) ctl else 124f
+    transport(k, RectF(a.left, a.bottom - ctl, if (beside) a.left + bw else a.right, a.bottom), if (a.width() >= 96) 3 else 2, Align.Start, ctl)
+    if (bar) { if (beside) track(k, a.left + bw + 20, a.right, a.bottom - ctl / 2) else track(k, a.left, a.right, a.bottom - ctl - 13) }
+    val bottom = a.bottom - ctl - if (bar && !beside) 26f else 14f
+    val sub = if (k.artist.isNotBlank()) 24f else 0f
+    val zone = bottom - a.top - sub
+    // Three lines of a long title still read; more than that and the size gives way.
+    val size = fitParagraph(k.title, a.width(), zone, 15f, min(64f, zone * 0.9f), 600, Voice.Display, 1.08f)
+    val th = paragraph(k.title, a.left, a.top - size * 0.1f, a.width(), size, weight = 600, voice = Voice.Display, lineHeight = 1.08f)
+    if (sub > 0) text(k.artist, a.left, a.top - size * 0.1f + th + 16, snug(k.artist, a.width(), 15f), c.dim, maxW = a.width())
 }
