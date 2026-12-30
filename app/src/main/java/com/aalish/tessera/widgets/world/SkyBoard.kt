@@ -59,10 +59,6 @@ internal fun Scene.sizeForCell(cell: Float): Float = textCell(400f).let { if (it
 internal fun Scene.cellFor(maxW: Float, maxH: Float, cols: Float, rows: Float): Float =
     floor(min(maxW / cols, maxH / rows) * u + 0.01f).coerceAtLeast(1f) / u
 
-/** Label size of at most [size] at which [t] really fits [maxW]; grid fonts snap down instead of to the nearest size. */
-internal fun Scene.snug(t: String, maxW: Float, size: Float, weight: Int = 500, floor: Float = 11f): Float =
-    if (measure(t, size, weight) <= maxW) size else min(size, fit(t, maxW, 999f, weight, Voice.Label)).coerceAtLeast(floor)
-
 /** [t] with a round pop mark in front of it, centred on [x]: "this one is now" where nothing bigger can say so. */
 internal fun Scene.nowLabel(t: String, x: Float, base: Float, size: Float, align: Align = Align.Center) {
     val r = 2.4f
@@ -71,10 +67,4 @@ internal fun Scene.nowLabel(t: String, x: Float, base: Float, size: Float, align
     val left = if (align == Align.Center) x - (tw + lead) / 2 else x
     circle(left + r, base - digitH(size, 700, Voice.Label) / 2, r, c.pop)
     text(t, left + lead, base, size, c.text, weight = 700)
-}
-
-/** Like [snug] for a word that may be large: the display face, or the label face once it gets small. */
-internal fun Scene.snugShow(t: String, maxW: Float, size: Float, weight: Int = 600): Pair<Float, Voice> {
-    val big = min(size, fit(t, maxW, 999f, weight, Voice.Display))
-    return if (big >= 15f && show(big) == Voice.Display) big to Voice.Display else snug(t, maxW, min(size, 17f), weight) to Voice.Label
 }

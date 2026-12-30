@@ -218,10 +218,6 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_glance" />
         </receiver>
-        <receiver android:name=".core.provider.RingsProvider" android:exported="true" android:label="@string/face_rings">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_rings" />
-        </receiver>
         <receiver android:name=".core.provider.DockProvider" android:exported="true" android:label="@string/face_dock">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_dock" />
@@ -246,17 +242,9 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_words" />
         </receiver>
-        <receiver android:name=".core.provider.DailyProvider" android:exported="true" android:label="@string/face_daily">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_daily" />
-        </receiver>
         <receiver android:name=".core.provider.DiceProvider" android:exported="true" android:label="@string/face_dice">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_dice" />
-        </receiver>
-        <receiver android:name=".core.provider.SwatchProvider" android:exported="true" android:label="@string/face_swatch">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/face_swatch" />
         </receiver>
         <!-- /generated:providers -->
     </application>

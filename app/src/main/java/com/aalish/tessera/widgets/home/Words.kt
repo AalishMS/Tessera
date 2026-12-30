@@ -1,11 +1,8 @@
 package com.aalish.tessera.widgets.home
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.RectF
 import com.aalish.tessera.core.draw.Align
-import com.aalish.tessera.core.draw.Fonts
+import com.aalish.tessera.core.draw.CellReader
 import com.aalish.tessera.core.draw.Scene
 import com.aalish.tessera.core.draw.Sprite
 import com.aalish.tessera.core.model.Action
@@ -18,7 +15,6 @@ import com.aalish.tessera.core.model.StyleSpec
 import com.aalish.tessera.core.model.WidgetSpec
 import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 private const val HINT = "Try {day}, {date}, {month}, {year}, {time}, {battery}"
 
@@ -72,42 +68,27 @@ private const val CAP = 8
 private const val TAIL = 2
 private const val LEAD = 11
 
-/** A run of text read off a grid font, one flag per cell, with [CAP] rows above the baseline and [TAIL] below. */
-private class Cells(val w: Int, val on: BooleanArray) {
-    fun has(x: Int, y: Int) = x in 0 until w && y in 0 until CAP + TAIL && on[y * w + x]
+/** A word as cells, with [CAP] rows above the baseline and [TAIL] below. The last column is the gap to the next letter. */
+private class Cells(val on: List<BooleanArray>) {
+    val w get() = on[0].size
+    fun has(x: Int, y: Int) = on[y][x]
 }
 
-/** Draws text in the look's own grid font large enough to look up every cell, and remembers each word. */
+/** The words of a board in the look's own grid font, each read once. */
 private class Reader(s: Scene) {
-    private val k = 6
-    private val paint = Paint().apply {
-        val f = Fonts.face(Fonts.family(if (s.blocky) "pixel" else "dot"), if (s.blocky) 400 else 600)
-        typeface = Fonts.typeface(s.ctx, f.font); textSize = k / f.cell; color = -1
-    }
+    private val font = if (s.blocky) CellReader(s, "pixel", 400) else CellReader(s, "dot", 600)
     private val seen = HashMap<String, Cells>()
-    val space = (paint.measureText(" ") / k).roundToInt()
-
-    fun read(t: String): Cells = seen.getOrPut(t) {
-        // The last cell of every advance is the gap to the next letter.
-        val cols = (paint.measureText(t) / k).roundToInt().coerceAtLeast(1)
-        val b = Bitmap.createBitmap(cols * k, (CAP + TAIL) * k, Bitmap.Config.ARGB_8888)
-        Canvas(b).drawText(t, 0f, (CAP * k).toFloat(), paint)
-        Cells(cols, BooleanArray(cols * (CAP + TAIL)) { b.getPixel(it % cols * k + k / 2, it / cols * k + k / 2) ushr 24 > 128 }).also { b.recycle() }
-    }
+    val space = font.advance(" ")
+    fun read(t: String): Cells = seen.getOrPut(t) { Cells(font.read(t, CAP, TAIL)) }
 }
-
 
 /** The first letter of [t] in the heavy dot font, cell by cell. */
 internal fun Scene.letter(t: String): Sprite? {
-    val f = Fonts.face(Fonts.family("dot"), 900)
-    val k = 6
-    val p = Paint().apply { typeface = Fonts.typeface(ctx, f.font); textSize = k / f.cell; color = -1 }
     val one = t.take(1).uppercase().ifBlank { return null }
-    val cols = (p.measureText(one) / k).roundToInt() - 1
+    val font = CellReader(this, "dot", 900)
+    val cols = font.advance(one) - 1
     if (cols < 2) return null
-    val b = Bitmap.createBitmap(cols * k, 10 * k, Bitmap.Config.ARGB_8888)
-    Canvas(b).drawText(one, 0f, 10f * k, p)
-    return Sprite(*Array(10) { y -> String(CharArray(cols) { x -> if (b.getPixel(x * k + k / 2, y * k + k / 2) ushr 24 > 128) '#' else '.' }) }).also { b.recycle() }
+    return Sprite(*font.read(one, 10, 0, cols).map { row -> String(CharArray(cols) { if (row[it]) '#' else '.' }) }.toTypedArray())
 }
 
 /** One lattice of cells with the words lit in it, in the largest cells that let every word fit. */

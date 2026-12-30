@@ -1,10 +1,7 @@
 package com.aalish.tessera.widgets.time
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.RectF
-import com.aalish.tessera.core.draw.Fonts
+import com.aalish.tessera.core.draw.CellReader
 import com.aalish.tessera.core.draw.MARK
 import com.aalish.tessera.core.draw.Scene
 import com.aalish.tessera.core.draw.lattice
@@ -55,26 +52,18 @@ internal class CellText(val cols: Int, val rows: Int, val rise: Int, private val
 
 /** Reads [t] off the bundled grid font, one cell per dot. Null when the font lacks one of its letters. */
 internal fun Scene.cellText(t: String, heavy: Boolean = false): CellText? {
-    val f = Fonts.face(Fonts.family("pixel"), if (heavy) 700 else 400)
-    val px = 6
-    val p = Paint().apply { typeface = Fonts.typeface(ctx, f.font); textSize = px / f.cell; isLinearText = true; isSubpixelText = true }
-    if (t.isBlank() || t.any { it != ' ' && !p.hasGlyph(it.toString()) }) return null
+    val font = CellReader(this, "pixel", if (heavy) 700 else 400)
+    if (t.isBlank() || !font.knows(t)) return null
     val above = 13
-    val all = above + 4
-    val wide = (p.measureText(t) / px).toInt() + 2
-    val b = Bitmap.createBitmap(wide * px, all * px, Bitmap.Config.ARGB_8888)
-    Canvas(b).drawText(t, 0f, above * px.toFloat(), p)
-    fun at(x: Int, y: Int) = b.getPixel(x * px + px / 2, y * px + px / 2) ushr 24 > 127
-    val full = Array(all) { y -> BooleanArray(wide) { x -> at(x, y) } }
-    b.recycle()
+    val full = font.read(t, above, 4, font.advance(t) + 2)
     val used = full.indices.filter { y -> full[y].any { it } }
-    val left = (0 until wide).first { x -> full.any { it[x] } }
-    val right = (0 until wide).last { x -> full.any { it[x] } }
+    val left = full[0].indices.first { x -> full.any { it[x] } }
+    val right = full[0].indices.last { x -> full.any { it[x] } }
     val top = minOf(used.first(), above - if (heavy) HEAVY_ROWS else LIGHT_ROWS)
     val bottom = maxOf(used.last(), above - 1)
     val cols = right - left + 1
     val rows = bottom - top + 1
-    val starts = t.indices.map { (p.measureText(t, 0, it) / px + 0.5f).toInt() - left }
+    val starts = t.indices.map { font.advance(t.take(it)) - left }
     return CellText(cols, rows, above - top, BooleanArray(cols * rows) { full[top + it / cols][left + it % cols] }, IntArray(cols) { c -> starts.indexOfLast { it <= c }.coerceAtLeast(0) })
 }
 

@@ -32,16 +32,13 @@ class ScreenTimeProvider : FaceProvider("screen_time")
 class MusicProvider : FaceProvider("music")
 class PhotoProvider : FaceProvider("photo")
 class GlanceProvider : FaceProvider("glance")
-class RingsProvider : FaceProvider("rings")
 class DockProvider : FaceProvider("dock")
 class SearchProvider : FaceProvider("search")
 class TogglesProvider : FaceProvider("toggles")
 class TasksProvider : FaceProvider("tasks")
 class NoteProvider : FaceProvider("note")
 class WordsProvider : FaceProvider("words")
-class DailyProvider : FaceProvider("daily")
 class DiceProvider : FaceProvider("dice")
-class SwatchProvider : FaceProvider("swatch")
 
 val PROVIDERS: Map<String, KClass<out FaceProvider>> = mapOf(
     "bento" to BentoProvider::class,
@@ -73,14 +70,11 @@ val PROVIDERS: Map<String, KClass<out FaceProvider>> = mapOf(
     "music" to MusicProvider::class,
     "photo" to PhotoProvider::class,
     "glance" to GlanceProvider::class,
-    "rings" to RingsProvider::class,
     "dock" to DockProvider::class,
     "search" to SearchProvider::class,
     "toggles" to TogglesProvider::class,
     "tasks" to TasksProvider::class,
     "note" to NoteProvider::class,
     "words" to WordsProvider::class,
-    "daily" to DailyProvider::class,
     "dice" to DiceProvider::class,
-    "swatch" to SwatchProvider::class,
 )
