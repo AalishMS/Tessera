@@ -41,7 +41,9 @@ agents, so ask for several widgets in one call and use `out=` to keep looks apar
 - You are in your own git worktree. If `local.properties` is missing, copy it from /home/aalish/projects/widget/.
 - Do the work yourself, no subagents. Only touch your family's files. Small additive helpers in your family's util file are fine.
   If the engine in `core/` is wrong or lacks something, fix it if it is tiny and safe, and say so clearly in your report.
-- `icon()` draws hand-made sprites in dots and pixels once the sprite branch is merged. Until then ignore how icons look.
+- `icon()` draws a hand-made 11x11 sprite in dots and pixels, `sky()` a weather sprite (23x21 from 44 dp, 13x11 below), and
+  `sprite(MOONS[i], ...)` a moon. An icon stays in one colour unless you pass `pop`; a sky pops its sun by default, so pass
+  `pop = c.text` where several skies stand in a row. You may redraw a sprite in `core/draw/Sprites.kt` if it looks poor.
 - Do not run `tools/generate.sh`; the main thread does that at the end. No phone is attached.
 - Before you finish: `tools/render.sh check only=<your widgets>` prints nothing, and
   `flock /tmp/tessera-gradle.lock ./gradlew -q :app:assembleDebug` succeeds.

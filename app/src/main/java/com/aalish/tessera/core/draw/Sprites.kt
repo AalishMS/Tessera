@@ -21,7 +21,7 @@ fun Scene.drawSprite(s: Sprite, r: RectF, ink: Int, dim: Int, pop: Int, round: B
     val fit = min(r.width() / s.w, r.height() / s.h) * u
     if (fit <= 0f) return
     val cell = (if (fit >= 1f) floor(fit) else fit) / u
-    // Snapped to whole pixels from the scene origin; a margin that is not a whole number of pixels still shifts the grid.
+    // Snapped to whole pixels from the scene origin, which FaceRenderer keeps on a whole pixel.
     val x0 = ((r.centerX() - s.w * cell / 2) * u).roundToInt() / u
     val y0 = ((r.centerY() - s.h * cell / 2) * u).roundToInt() / u
     val dot = max(cell * 0.86f, min(cell, 1f / u)) / 2

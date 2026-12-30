@@ -12,6 +12,7 @@ import com.aalish.tessera.core.model.PanelMode
 import com.aalish.tessera.core.model.ThemeMode
 import com.aalish.tessera.core.model.WidgetConfig
 import com.aalish.tessera.widgets.Registry
+import kotlin.math.round
 
 /** Wallpaper facts every render needs. */
 class Ambient(
@@ -45,7 +46,8 @@ object FaceRenderer {
         cfg: WidgetConfig, d: Snapshot, state: Map<String, String>, ambient: Ambient, sink: LiveSink? = null,
     ): Scene {
         val spec = Registry.get(cfg.kind)
-        val m = cfg.margin * pxPerDp
+        // Whole pixels, so a face that snaps to its own origin also lands on the screen's grid.
+        val m = round(cfg.margin * pxPerDp)
         val u = pxPerDp * cfg.scale
         val n = canvas.save()
         canvas.translate(m, m)

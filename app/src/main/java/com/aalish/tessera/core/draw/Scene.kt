@@ -457,8 +457,12 @@ class Scene(
         return lo
     }
 
-    /** Material Symbol by name (see IconTable.kt), centred on [x],[y]. */
-    fun icon(name: String, x: Float, y: Float, size: Float, color: Int = c.text, fill: Boolean = false) {
+    /**
+     * Material Symbol by name (see IconTable.kt), centred on [x],[y]. In dots and pixels it is the hand-made sprite of that
+     * name, and [pop] colours the part of it that may stand out. Leave [pop] alone unless this icon is the one thing that pops.
+     */
+    fun icon(name: String, x: Float, y: Float, size: Float, color: Int = c.text, fill: Boolean = false, pop: Int = color) {
+        if (grainy) SPRITES[name]?.let { sprite(it, x, y, size * 0.94f, color, color.alpha(0.45f), pop); return }
         val cp = ICON_CODEPOINTS[name] ?: error("Icon '$name' is not bundled; add it to tools/build_fonts.py")
         val p = textPaint
         p.typeface = Fonts.icons(ctx, fill)
@@ -469,6 +473,12 @@ class Scene(
         if (lifted(color)) p.setShadowLayer(max(2f, size * 0.12f), 0f, 0.6f, 0x59000000) else p.clearShadowLayer()
         // Glyphs fill a 1em box whose bottom sits on the baseline.
         canvas.drawText(String(Character.toChars(cp)), x - size / 2, y + size / 2, p)
+    }
+
+    /** [s] about [size] on its longer side, centred on [x],[y], in the marks of the current look. */
+    fun sprite(s: Sprite, x: Float, y: Float, size: Float, ink: Int = c.text, dim: Int = c.dim, pop: Int = c.pop) {
+        val cell = max(1f, round(size * u / max(s.w, s.h))) / u + 0.001f
+        drawSprite(s, rectOf(x - s.w * cell / 2, y - s.h * cell / 2, s.w * cell, s.h * cell), ink, dim, pop, dotted)
     }
 
     // ---- images ------------------------------------------------------------------------------------------------

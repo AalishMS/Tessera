@@ -6,6 +6,8 @@ import android.graphics.Path
 import android.graphics.RectF
 import com.aalish.tessera.core.color.alpha
 import com.aalish.tessera.core.data.Sky
+import com.aalish.tessera.core.draw.SKY_LARGE
+import com.aalish.tessera.core.draw.SKY_SMALL
 import com.aalish.tessera.core.draw.Scene
 import kotlin.math.PI
 import kotlin.math.cos
@@ -22,9 +24,17 @@ import kotlin.math.sin
  *
  * [size] is the side of the square the icon sits in, centred on [cx],[cy]. [onLight] overrides the guess about
  * what is behind the icon, for faces that paint their own backdrop.
+ *
+ * In dots and pixels it is a hand-made sprite in the text colour. [pop] colours its sun, moon, bolt or one drop: keep the
+ * default for a single big sky, and pass c.text (or c.dim) where several skies stand in a row.
  */
-fun Scene.sky(sky: Sky, day: Boolean, cx: Float, cy: Float, size: Float, mono: Boolean = false, onLight: Boolean? = null) {
+fun Scene.sky(sky: Sky, day: Boolean, cx: Float, cy: Float, size: Float, mono: Boolean = false, onLight: Boolean? = null, pop: Int = c.pop) {
     if (size <= 0f) return
+    if (grainy) {
+        val key = if (day) sky.name else "${sky.name}_night"
+        sprite((if (size >= 44f) SKY_LARGE else SKY_SMALL).getValue(key), cx, cy, size * 0.96f, pop = pop)
+        return
+    }
     val n = canvas.save()
     canvas.translate(cx, cy)
     canvas.scale(size, size)
