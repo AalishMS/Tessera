@@ -39,6 +39,8 @@ import java.time.ZonedDateTime
  *   render.opts=look=Dots;style=ring;backdrop=Clear;key=value   overrides applied to every config
  *   render.looks=Clean;Dots;Pixel   one sheet per look in a single run, named <id>-<look>.png
  *   render.time=23:58               the time on the clocks (default 10:09)
+ *   render.clock=24                 the 24-hour clock
+ *   render.alarm=none|30            no alarm / one 30 hours from now (default a quarter to seven)
  *   render.out=<dir>                output folder
  */
 @RunWith(RobolectricTestRunner::class)
@@ -47,7 +49,7 @@ import java.time.ZonedDateTime
 class RenderHarness {
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
     private val now: ZonedDateTime = renderNow()
-    private val data: Snapshot by lazy { SampleData.snapshot(ctx, now) }
+    private val data: Snapshot by lazy { renderData(ctx) }
     private fun prop(k: String) = System.getProperty("render.$k")?.takeIf { it.isNotBlank() }
 
     private fun cells(c: Int, r: Int) = (c * 89f - 8) to (r * 102f - 8)

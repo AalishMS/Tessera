@@ -42,7 +42,7 @@ android {
         unitTests.all {
             it.maxHeapSize = "1536m"
             // Forwarded to the render harness: see tools/render.sh
-            listOf("only", "sizes", "out", "mode", "opts", "time", "looks").forEach { k ->
+            listOf("only", "sizes", "out", "mode", "opts", "time", "clock", "alarm", "looks").forEach { k ->
                 providers.gradleProperty("render.$k").orNull?.let { v -> it.systemProperty("render.$k", v) }
             }
             it.outputs.upToDateWhen { false }

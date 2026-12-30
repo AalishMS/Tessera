@@ -1,6 +1,7 @@
 package com.aalish.tessera.core.provider
 
 import android.app.Activity
+import android.app.AlarmManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.BroadcastReceiver
@@ -48,9 +49,14 @@ class TickReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) = async { Updater.tick(ctx.applicationContext) }
 }
 
-/** Boot, app update, clock and language changes: everything on screen may be wrong, so redraw it all. */
+/** Boot, app update, clock and language changes: everything on screen may be wrong, so redraw it all. An alarm only concerns the clocks. */
 class SystemReceiver : BroadcastReceiver() {
-    override fun onReceive(ctx: Context, i: Intent) { Jobs.ensure(ctx); async { Updater.update(ctx.applicationContext) } }
+    override fun onReceive(ctx: Context, i: Intent) {
+        val app = ctx.applicationContext
+        if (i.action == AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED) { async { Updater.update(app) { Need.Alarm in it.spec.needs } }; return }
+        Jobs.ensure(ctx)
+        async { Updater.update(app) }
+    }
 }
 
 /** The launcher reports the id of a widget pinned from inside the app. */

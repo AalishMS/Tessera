@@ -116,6 +116,8 @@ class Snapshot(
     val screenTime: ScreenTimeInfo? = null,
     val tasks: List<Task> = emptyList(),
     val apps: Map<String, AppEntry> = emptyMap(),
+    /** When the next alarm rings, in epoch millis. Null when none is set. Any app can have set it. */
+    val nextAlarm: Long? = null,
     /** True for gallery previews and the render harness. */
     val sample: Boolean = false,
 ) {
@@ -124,12 +126,12 @@ class Snapshot(
     /** Posed for a picture on a made-up date (picker images, contact sheets), so the sky may be posed too. */
     val posed: Boolean get() = sample && now.toLocalDate() != java.time.LocalDate.now(now.zone)
 
-    fun at(t: ZonedDateTime) = Snapshot(t, use24h, weekStart, battery, weather, calendar, steps, media, device, screenTime, tasks, apps, sample)
+    fun at(t: ZonedDateTime) = Snapshot(t, use24h, weekStart, battery, weather, calendar, steps, media, device, screenTime, tasks, apps, nextAlarm, sample)
 
     /** Adds the apps a dock config names. */
     fun withApps(ctx: android.content.Context, cfg: com.aalish.tessera.core.model.WidgetConfig): Snapshot {
         val names = cfg.opt("apps").split(',').filter { it.isNotBlank() }.ifEmpty { Sources.usualApps(ctx) }
         val m = names.mapNotNull { p -> runCatching { Sources.app(ctx, p) }.getOrNull()?.let { p to it } }.toMap()
-        return Snapshot(now, use24h, weekStart, battery, weather, calendar, steps, media, device, screenTime, tasks, apps + m, sample)
+        return Snapshot(now, use24h, weekStart, battery, weather, calendar, steps, media, device, screenTime, tasks, apps + m, nextAlarm, sample)
     }
 }

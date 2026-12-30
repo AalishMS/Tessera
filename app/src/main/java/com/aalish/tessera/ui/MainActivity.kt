@@ -46,7 +46,8 @@ sealed class Dest {
     data class Home(val tab: Int) : Dest()
     data class New(val cfg: WidgetConfig) : Dest()
     data class Edit(val id: Int, val cfg: WidgetConfig, val size: Pair<Float, Float>) : Dest()
-    data object WeatherSetup : Dest()
+    /** [ask] is new for every tap that has to ask which weather app to open, and 0 otherwise. */
+    data class WeatherSetup(val ask: Long = 0) : Dest()
     data class Tasks(val add: Boolean) : Dest()
 }
 
@@ -118,7 +119,8 @@ private fun Root(route: Pair<String, Int>?, onRouteTaken: () -> Unit, startEdit:
     if (route != null) androidx.compose.runtime.LaunchedEffect(route) {
         val r = route.first
         dest = when {
-            r == "weather" -> Dest.WeatherSetup
+            r == "weather" -> Dest.WeatherSetup()
+            r == "weather/pick" -> Dest.WeatherSetup(System.nanoTime())
             r.startsWith("tasks") -> Dest.Tasks(r.endsWith("add"))
             r.startsWith("permissions/") -> { Access.all.firstOrNull { it.need?.name == r.substringAfter('/') }?.takeIf { !it.granted(ctx) }?.let(::grant); Dest.Home(2) }
             else -> Dest.Home(0)
@@ -136,16 +138,16 @@ private fun Root(route: Pair<String, Int>?, onRouteTaken: () -> Unit, startEdit:
                     is Dest.Home -> when (d.tab) {
                         0 -> Gallery(this, grid) { back = Dest.Home(0); dest = Dest.New(it) }
                         1 -> PlacedPage(this, { id, cfg -> back = Dest.Home(1); dest = Dest.Edit(id, cfg, Updater.placed(ctx).first { it.id == id }.let { sizeOf(ctx, it) }) }) { dest = Dest.Home(0) }
-                        else -> SetupPage(::grant, { back = Dest.Home(2); dest = Dest.WeatherSetup }, { back = Dest.Home(2); dest = Dest.Tasks(false) })
+                        else -> SetupPage(::grant, { back = Dest.Home(2); dest = Dest.WeatherSetup() }, { back = Dest.Home(2); dest = Dest.Tasks(false) })
                     }
                     is Dest.New -> Editor(this, d.cfg, null, null, ::leave, { cfg ->
                         if (!Pin.request(ctx, cfg)) Toast.makeText(ctx, "Your launcher cannot add widgets from apps. Add Tessera from its widget list instead.", Toast.LENGTH_LONG).show()
-                    }, { everywhere(ctx, world, it) }, ::grant) { back = dest; dest = Dest.WeatherSetup }
+                    }, { everywhere(ctx, world, it) }, ::grant) { back = dest; dest = Dest.WeatherSetup() }
                     is Dest.Edit -> Editor(this, d.cfg, d.id, d.size, ::leave, { cfg ->
                         store.setConfig(d.id, cfg); Updater.launchUpdate(ctx, listOf(d.id)); Jobs.ensure(ctx)
                         leave()
-                    }, { everywhere(ctx, world, it) }, ::grant) { back = dest; dest = Dest.WeatherSetup }
-                    Dest.WeatherSetup -> WeatherPage(::leave)
+                    }, { everywhere(ctx, world, it) }, ::grant) { back = dest; dest = Dest.WeatherSetup() }
+                    is Dest.WeatherSetup -> WeatherPage(d.ask, ::leave)
                     is Dest.Tasks -> TasksPage(d.add, ::leave)
                 }
             }

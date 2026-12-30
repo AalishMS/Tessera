@@ -10,13 +10,15 @@ sealed class Action {
     /** Opens this widget in the editor. */
     @Serializable data object Edit : Action()
     @Serializable data object Alarms : Action()
+    /** Opens the phone's weather app, or whatever the user chose instead. To set the place, use Page("weather"). */
+    @Serializable data object Weather : Action()
     @Serializable data class CalendarAt(val millis: Long) : Action()
     @Serializable data class CalendarEvent(val eventId: Long, val begin: Long, val end: Long) : Action()
     @Serializable data class App(val pkg: String) : Action()
     @Serializable data class Url(val url: String) : Action()
     /** An activity intent action string, e.g. Settings.ACTION_WIFI_SETTINGS. */
     @Serializable data class Screen(val action: String) : Action()
-    /** Opens a page inside Tessera: "weather", "tasks", "note", "permissions/<Need>". */
+    /** Opens a page inside Tessera: "weather", "weather/pick", "tasks", "note", "permissions/<Need>". */
     @Serializable data class Page(val route: String) : Action()
 
     // Handled in the background; the widget redraws right after.

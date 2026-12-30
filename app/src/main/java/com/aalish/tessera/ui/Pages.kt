@@ -2,6 +2,7 @@ package com.aalish.tessera.ui
 
 import android.Manifest
 import android.appwidget.AppWidgetManager
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,6 +10,7 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,6 +60,7 @@ import com.aalish.tessera.core.model.Need
 import com.aalish.tessera.core.model.WidgetConfig
 import com.aalish.tessera.core.provider.Placed
 import com.aalish.tessera.core.provider.Updater
+import com.aalish.tessera.core.provider.WeatherApp
 import com.aalish.tessera.core.render.RemoteRenderer
 import com.aalish.tessera.core.render.SizeProbe
 import com.aalish.tessera.core.work.Jobs
@@ -181,8 +184,9 @@ private fun LinkRow(icon: String, title: String, sub: String, onClick: () -> Uni
     }
 }
 
+/** Where the weather is for, and what a tap on it opens. With [ask] set it starts by asking which app that should be. */
 @Composable
-fun WeatherPage(onBack: () -> Unit) {
+fun WeatherPage(ask: Long, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val c = MaterialTheme.colorScheme
     val store = remember { Store.get(ctx) }
@@ -202,7 +206,7 @@ fun WeatherPage(onBack: () -> Unit) {
             Jobs.ensure(ctx); Updater.launchUpdate(ctx)
         }
     }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) { busy = true; run.launch { choose(Weather.here(ctx)) } } else note = "Location is off for Tessera. Search for a city instead." }
+    val locate = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) { busy = true; run.launch { choose(Weather.here(ctx)) } } else note = "Location is off for Tessera. Search for a city instead." }
     LaunchedEffect(q) {
         if (q.trim().length < 2) { hits = emptyList(); return@LaunchedEffect }
         delay(280)
@@ -216,7 +220,7 @@ fun WeatherPage(onBack: () -> Unit) {
                 Row(Modifier.fillMaxWidth().press { choose(p) }.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) { Sym("location_on", 22.dp, c.onSurfaceVariant); Spacer(Modifier.width(14.dp)); Text(p.name, style = MaterialTheme.typography.bodyLarge) }
             }
             if (hits.isEmpty()) {
-                PillButton("Use my location", "my_location", Modifier.fillMaxWidth(), quiet = true) { if (Weather.hasLocation(ctx)) { busy = true; run.launch { choose(Weather.here(ctx)) } } else ask.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
+                PillButton("Use my location", "my_location", Modifier.fillMaxWidth(), quiet = true) { if (Weather.hasLocation(ctx)) { busy = true; run.launch { choose(Weather.here(ctx)) } } else locate.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
                 // The time zone already names a likely city, which saves both typing and a permission.
                 val guess = remember { java.util.TimeZone.getDefault().id.substringAfterLast('/').replace('_', ' ').replace("Katmandu", "Kathmandu").replace("Calcutta", "Kolkata") }
                 if (store.place == null && !guess.contains("GMT") && !guess.contains("UTC")) {
@@ -226,6 +230,7 @@ fun WeatherPage(onBack: () -> Unit) {
                 note?.let { Text(it, Modifier.padding(top = 12.dp, start = 6.dp), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant) }
                 Heading("Units")
                 Segments(listOf(false to "Celsius", true to "Fahrenheit"), f) { x -> f = x; store.fahrenheit = x; if (store.place != null) choose(store.place) }
+                WeatherAppRow(ask)
                 val place = remember(v) { store.place }
                 if (place != null) {
                     Heading(place.name.substringBefore(","), end = if (place.auto) "Follows you" else null)
@@ -239,6 +244,40 @@ fun WeatherPage(onBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** The app behind the weather widgets. */
+@Composable
+private fun WeatherAppRow(ask: Long) {
+    val ctx = LocalContext.current
+    val store = remember { Store.get(ctx) }
+    val v = LocalWorld.current.version
+    var picking by remember { mutableStateOf(false) }
+    // Set while a tap on a widget is waiting for the answer.
+    var waiting by remember { mutableStateOf(false) }
+    LaunchedEffect(ask) { if (ask != 0L) { waiting = true; picking = true } }
+    val chosen = remember(v) { store.weatherApp }
+    val app = chosen.isNotEmpty() && chosen != WeatherApp.OWN
+    val note = remember(v) {
+        val name = WeatherApp.intent(ctx)?.let { WeatherApp.name(ctx, it) }
+        when {
+            chosen == WeatherApp.OWN -> "A tap on a weather widget opens this page."
+            name == null -> "A tap on a weather widget asks which app to open."
+            else -> "A tap on a weather widget opens $name."
+        }.let { if (app && !WeatherApp.installed(ctx, chosen)) "The app you chose is no longer installed. $it" else it }
+    }
+    Heading("Weather app")
+    Row(Modifier.bleed(18.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp)) {
+        Chip("Automatic", chosen.isEmpty()) { store.weatherApp = "" }
+        Chip("Choose an app", app) { picking = true }
+        Chip("Tessera", chosen == WeatherApp.OWN) { store.weatherApp = WeatherApp.OWN }
+    }
+    Text(note, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (picking) AppPicker(emptyList(), 1, { picking = false; waiting = false }, "Which app shows your weather?", WeatherApp::likely) { l ->
+        picking = false
+        store.weatherApp = l.first()
+        if (waiting) { waiting = false; WeatherApp.intent(ctx)?.let { runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } }
     }
 }
 

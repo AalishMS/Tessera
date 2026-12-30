@@ -8,7 +8,7 @@ import kotlin.math.cos
 
 /** Believable stand-in data for gallery previews and the render harness. */
 object SampleData {
-    fun snapshot(ctx: Context, now: ZonedDateTime = ZonedDateTime.now(), use24h: Boolean = false): Snapshot {
+    fun snapshot(ctx: Context, now: ZonedDateTime = ZonedDateTime.now(), use24h: Boolean = false, nextAlarm: Long? = wakeUp(now)): Snapshot {
         val hour = now.withMinute(0).withSecond(0).withNano(0)
         val mid = now.toLocalDate().atStartOfDay(now.zone)
         fun ms(z: ZonedDateTime) = z.toInstant().toEpochMilli()
@@ -48,8 +48,12 @@ object SampleData {
                 AppUse("Browser", "a", 62, null), AppUse("Messages", "b", 41, null), AppUse("Music", "c", 33, null), AppUse("Maps", "d", 18, null)), 47),
             tasks = listOf(Task("1", "Book train tickets"), Task("2", "Send Mira the sketches"), Task("3", "Water the fern", true), Task("4", "Fix the kitchen tap"),
                 Task("5", "Call the bank"), Task("6", "Return library books", true), Task("7", "Plan Saturday dinner")),
+            nextAlarm = nextAlarm,
         )
     }
+
+    /** A quarter to seven, today or tomorrow. */
+    private fun wakeUp(now: ZonedDateTime): Long = now.withHour(6).withMinute(45).withSecond(0).withNano(0).let { if (it > now) it else it.plusDays(1) }.toInstant().toEpochMilli()
 
     private var cached: Bitmap? = null
 
@@ -58,4 +62,4 @@ object SampleData {
 }
 
 /** The same data flagged as real, so tests exercise the native "live" path. */
-fun SampleData.live(d: Snapshot) = Snapshot(d.now, d.use24h, d.weekStart, d.battery, d.weather, d.calendar, d.steps, d.media, d.device, d.screenTime, d.tasks, d.apps, sample = false)
+fun SampleData.live(d: Snapshot) = Snapshot(d.now, d.use24h, d.weekStart, d.battery, d.weather, d.calendar, d.steps, d.media, d.device, d.screenTime, d.tasks, d.apps, d.nextAlarm, sample = false)

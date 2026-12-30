@@ -30,6 +30,7 @@ tools/render.sh only=battery mode=looks         # every backdrop, light and dark
 tools/render.sh only=battery mode=sizes opts='style=ring;font=dot;backdrop=Clear'
 tools/render.sh only=battery looks='Clean;Dots;Pixel'   # one sheet per look → renders/battery-dots.png
 tools/render.sh only=sun time=23:58             # another time of day
+tools/render.sh only=clock_digital clock=24 alarm=none   # 24-hour time; alarm=30 sets the next alarm 30 hours from now
 tools/render.sh check [only=a,b]                # every style, in three looks, at extreme sizes and with no data; no output = pass
 tools/render.sh hero                            # docs/hero.webp, the README picture
 tools/generate.sh                               # after adding, renaming or restyling a widget
@@ -66,6 +67,10 @@ A bitmap cannot tick or scroll. When `FaceRenderer` is given a `LiveSink`, calls
 `Updater.schedule` sets one non-waking alarm at the fastest pace any placed widget asks for. Android does not wake an app when the wallpaper changes, so `Updater.tick` compares a wallpaper fingerprint and redraws everything if it differs.
 
 Taps are `Action` values. `Taps.kt` maps them to PendingIntents: screens open directly, everything else goes through `ActionReceiver` and redraws. A new background action must also be added to `Taps.isBackground`.
+
+`Action.Weather` opens the phone's weather app, and `WeatherApp` finds it when the widget is tapped, not when it is drawn. Add a package to its list only if you have seen it on a phone or in its store listing. `Action.Page("weather")` is Tessera's own page and is for choosing a place.
+
+`Need.Alarm` is the phone's next alarm clock. Android announces changes with `NEXT_ALARM_CLOCK_CHANGED`, so `SystemReceiver` redraws those widgets and nothing polls.
 
 ### State and colour
 

@@ -58,7 +58,7 @@ class World(private val ctx: Context, ambient: Ambient) {
         ambient = Ambience.read(ctx)
         real = r
         shop = Snapshot(r.now, r.use24h, r.weekStart, r.battery ?: s.battery, r.weather ?: s.weather, r.calendar?.takeIf { c -> c.any { it.end > System.currentTimeMillis() } } ?: s.calendar,
-            r.steps?.takeIf { it.today > 200 } ?: s.steps, m ?: s.media, r.device ?: s.device, r.screenTime?.takeIf { it.today > 5 } ?: s.screenTime, r.tasks.ifEmpty { s.tasks }, r.apps, sample = true)
+            r.steps?.takeIf { it.today > 200 } ?: s.steps, m ?: s.media, r.device ?: s.device, r.screenTime?.takeIf { it.today > 5 } ?: s.screenTime, r.tasks.ifEmpty { s.tasks }, r.apps, r.nextAlarm ?: s.nextAlarm, sample = true)
         version++
     }
 

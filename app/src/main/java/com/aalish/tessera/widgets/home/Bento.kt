@@ -132,7 +132,8 @@ private fun Scene.tile(id: String, r: RectF, hero: Boolean, value: Float, air: F
         }
         "weather" -> {
             val wx = d.weather
-            tap(r, Action.Page("weather"), rad)
+            // A tap chosen for the whole widget covers the weather too.
+            if (wx == null) tap(r, Action.Page("weather"), rad) else if (cfg.tap.isBlank()) tap(r, Action.Weather, rad)
             if (wx == null) { hint("partly_cloudy_day", "Set up weather", r); return }
             val t = "${wx.temp.roundToInt()}°"
             if (broad) {

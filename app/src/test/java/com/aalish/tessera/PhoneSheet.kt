@@ -7,7 +7,6 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import androidx.test.core.app.ApplicationProvider
-import com.aalish.tessera.core.data.SampleData
 import com.aalish.tessera.core.model.WidgetConfig
 import com.aalish.tessera.core.render.Ambient
 import com.aalish.tessera.core.render.FaceRenderer
@@ -18,12 +17,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import java.time.ZonedDateTime
 
 /**
  * Contact sheets at the cell sizes of a 5-column launcher (a 2x2 is about 125x200 units), which the main
  * harness does not cover. Same properties as RenderHarness: render.only, render.opts, render.looks,
- * render.time, render.sizes, render.out.
+ * render.time, render.clock, render.alarm, render.sizes, render.out.
  *   flock /tmp/tessera-gradle.lock ./gradlew -q :app:testDebugUnitTest --tests "*PhoneSheet*" -Prender.only=date
  */
 @RunWith(RobolectricTestRunner::class)
@@ -31,7 +29,6 @@ import java.time.ZonedDateTime
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PhoneSheet {
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
-    private val now: ZonedDateTime = renderNow()
     private fun prop(k: String) = System.getProperty("render.$k")?.takeIf { it.isNotBlank() }
     private val widths = mapOf(1 to 57f, 2 to 125f, 3 to 198f, 4 to 271f, 5 to 344f)
     private fun cells(c: Int, r: Int) = widths.getValue(c) to (r * 106f - 12)
@@ -47,7 +44,7 @@ class PhoneSheet {
 
     @Test
     fun render() {
-        val data = SampleData.snapshot(ctx, now)
+        val data = renderData(ctx)
         val k = 2f
         val gap = 16f
         val top = 18f

@@ -35,7 +35,7 @@ val sunSpec = WidgetSpec(
     val sun = wx?.let { sunNow(it) }
     if (wx == null || sun == null) { needs("add_location", "Choose a place", Action.Page("weather")); return@WidgetSpec }
     description = "${sun.nextName} at ${timeText(sun.nextAt)}, in ${span(sun.minsToNext)}. ${span(sun.dayMins)} of daylight"
-    tapAll(Action.Page("weather"))
+    tapAll(Action.Weather)
     val a = box
     when {
         w < 110 && h < 150 -> sunSmall(sun)

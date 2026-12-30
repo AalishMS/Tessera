@@ -2,6 +2,7 @@ package com.aalish.tessera.core.data
 
 import android.Manifest
 import android.app.ActivityManager
+import android.app.AlarmManager
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -67,6 +68,7 @@ object Sources {
             screenTime = if (Need.ScreenTime in needs) safe { screenTime(ctx) } else null,
             tasks = if (Need.Tasks in needs) store.tasks else emptyList(),
             apps = apps.mapNotNull { pkg -> safe { app(ctx, pkg) }?.let { pkg to it } }.toMap(),
+            nextAlarm = if (Need.Alarm in needs) safe { ctx.getSystemService(AlarmManager::class.java).nextAlarmClock?.triggerTime } else null,
         )
     }
 

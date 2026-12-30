@@ -1,5 +1,8 @@
 package com.aalish.tessera
 
+import android.content.Context
+import com.aalish.tessera.core.data.SampleData
+import com.aalish.tessera.core.data.Snapshot
 import com.aalish.tessera.core.model.Backdrop
 import com.aalish.tessera.core.model.Grain
 import com.aalish.tessera.core.model.Looks
@@ -40,6 +43,21 @@ fun WidgetConfig.overridden(opts: String?): WidgetConfig {
 fun renderNow(): ZonedDateTime {
     val (h, m) = System.getProperty("render.time")?.takeIf { it.isNotBlank() }?.split(':')?.map { it.toInt() } ?: listOf(10, 9)
     return ZonedDateTime.of(2026, 3, 18, h, m, 36, 0, ZoneId.of("Europe/Lisbon"))
+}
+
+/**
+ * The data on the sheets. render.clock=24 sets the 24-hour clock, render.alarm=none takes the alarm away and
+ * render.alarm=30 sets it 30 hours from now.
+ */
+fun renderData(ctx: Context): Snapshot {
+    fun prop(k: String) = System.getProperty("render.$k")?.takeIf { it.isNotBlank() }
+    val now = renderNow()
+    val use24h = prop("clock") == "24"
+    return when (val a = prop("alarm")) {
+        null -> SampleData.snapshot(ctx, now, use24h)
+        "none" -> SampleData.snapshot(ctx, now, use24h, null)
+        else -> SampleData.snapshot(ctx, now, use24h, now.withSecond(0).plusHours(a.toLong()).toInstant().toEpochMilli())
+    }
 }
 
 /**

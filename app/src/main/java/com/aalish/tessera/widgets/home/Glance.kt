@@ -73,7 +73,8 @@ private fun Scene.outside(x: Float, mid: Float, size: Float, k: Float, align: Al
     // The date or the minutes left carry the colour here, so the sun stays white.
     sky(wx.sky, wx.day, l + k / 2, mid, k, pop = c.text)
     textMid(t, l + k * beside, mid, size, weight = 600)
-    tap(RectF(l - 4, mid - 20, l + all + 6, mid + 20), Action.Page("weather"), 16f)
+    // A tap chosen for the whole widget covers the weather too.
+    if (cfg.tap.isBlank()) tap(RectF(l - 4, mid - 20, l + all + 6, mid + 20), Action.Weather, 16f)
     return all
 }
 

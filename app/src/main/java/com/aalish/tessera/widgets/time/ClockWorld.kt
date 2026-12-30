@@ -11,6 +11,7 @@ import com.aalish.tessera.core.draw.Shapes
 import com.aalish.tessera.core.draw.Voice
 import com.aalish.tessera.core.model.Action
 import com.aalish.tessera.core.model.Category
+import com.aalish.tessera.core.model.Need
 import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.StyleSpec
@@ -44,14 +45,17 @@ private class City(val zone: ZoneId, val name: String, val at: ZonedDateTime, va
         if (width(name) <= room || !name.contains(' ')) name else name.split(' ').mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("")
 }
 
+// Off to begin with: it is an alarm where you are, among clocks that are all somewhere else.
+private val nextAlarm = alarmOption(false)
+
 /** Other places, right now. The day and night cues and the timeline are drawn, so it redraws each quarter hour. */
 val clockWorldSpec = WidgetSpec(
     id = "clock_world", name = "World clock", category = Category.Time,
     blurb = "Up to six cities, with who is awake and how far ahead they are.",
     cols = 4, rows = 2,
     styles = listOf(StyleSpec("list", "List"), StyleSpec("dials", "Dials"), StyleSpec("band", "Daylight")),
-    options = listOf(OptionSpec.Zones("zones", "Cities", 6, DEFAULT_ZONES)),
-    refresh = Refresh.Quarter,
+    options = listOf(OptionSpec.Zones("zones", "Cities", 6, DEFAULT_ZONES), nextAlarm),
+    needs = setOf(Need.Alarm), refresh = Refresh.Quarter,
 ) {
     val cities = cfg.opt("zones", DEFAULT_ZONES).ifBlank { DEFAULT_ZONES }.split(',').mapNotNull { id ->
         val zone = runCatching { ZoneId.of(id.trim()) }.getOrNull() ?: return@mapNotNull null
@@ -63,13 +67,19 @@ val clockWorldSpec = WidgetSpec(
     val near = cities.minByOrNull { abs(it.offsetMin) }
     description = cities.joinToString { it.name }
     whole(Action.Alarms)
+    val a = area
+    val alarm = if (cities.isEmpty() || h < 150) null else alarmText(nextAlarm)
+    if (alarm != null && alarmWidth(alarm, 13f) <= a.width()) {
+        alarmLine(alarm, a.left, a.bottom, 13f)
+        a.bottom -= digitH(13f, 500, Voice.Label) + 11f
+    }
     when {
         cities.isEmpty() -> { icon("public", cx, cy - 8, min(30f, s * 0.36f), c.accent); if (h > 90 && w > 100) text("Pick a city", cx, cy + 26, 13f, c.dim, Align.Center); tap(RectF(0f, 0f, w, h), Action.Edit, cfg.corner) }
         w < 100 || h < 60 || (h < 112 && w < 160) -> single(cities[0], cities[0])
         h < 112 && !(grainy && style == "band" && w >= 240 && h >= 84) -> columns(cities, near)
-        style == "dials" -> dials(cities, near)
-        style == "band" -> if (grainy) hours(cities) else daylight(cities)
-        else -> rows(cities, near)
+        style == "dials" -> dials(cities, near, a)
+        style == "band" -> if (grainy) hours(cities, a) else daylight(cities, a)
+        else -> rows(cities, near, a)
     }
 }
 
@@ -124,8 +134,7 @@ private fun Scene.columns(cities: List<City>, near: City?) {
 }
 
 /** A row per city: who is awake, the name, how far ahead, and the time set large. */
-private fun Scene.rows(cities: List<City>, near: City?) {
-    val a = area
+private fun Scene.rows(cities: List<City>, near: City?, a: RectF) {
     val p = hourPattern("HH:mm", "h:mm")
     val twoCol = a.width() >= 300 && cities.size > (a.height() / 44f).toInt()
     val cols = if (twoCol) 2 else 1
@@ -223,8 +232,7 @@ private fun Scene.dial(city: City, near: City?, x: Float, y: Float, r: Float) {
 }
 
 /** A small dial per city. Bright dials are in daylight, dark ones asleep. */
-private fun Scene.dials(cities: List<City>, near: City?) {
-    val a = area
+private fun Scene.dials(cities: List<City>, near: City?, a: RectF) {
     val n = cities.size
     if (n <= 4 && a.height() > a.width() * 0.8f && a.width() >= 130) {
         // Taller than wide: a dial per row with its name beside it.
@@ -272,8 +280,7 @@ private fun Scene.dials(cities: List<City>, near: City?) {
  * A day each: every city's daylight drawn on the same time axis, twelve hours either side of now, so it is
  * plain when everyone is awake at once.
  */
-private fun Scene.daylight(cities: List<City>) {
-    val a = area
+private fun Scene.daylight(cities: List<City>, a: RectF) {
     val p = hourPattern("HH:mm", "h:mm")
     val stacked = a.width() < 230
     val head = if (a.height() / cities.size.coerceAtMost(4) > 40 && !stacked) 16f else 0f
@@ -325,8 +332,7 @@ private fun Scene.daylight(cities: List<City>) {
  * The same day as cells, for dots and pixels: twenty-four hours a row, lit where the sun is up, with this hour in the
  * middle of every row. Reading down the popping column tells who is awake.
  */
-private fun Scene.hours(cities: List<City>) {
-    val a = area
+private fun Scene.hours(cities: List<City>, a: RectF) {
     val p = hourPattern("HH:mm", "h:mm")
     val stacked = a.width() < 260 && h >= 112
     val inline = !stacked && h < 112

@@ -7,7 +7,7 @@ enum class Category(val label: String) {
 }
 
 /** Data a face reads. The updater loads only what the placed widgets need. */
-enum class Need { Battery, Weather, Calendar, Steps, Media, Device, ScreenTime, Tasks, Apps }
+enum class Need { Battery, Weather, Calendar, Steps, Media, Device, ScreenTime, Tasks, Apps, Alarm }
 
 /** How often the bitmap must be redrawn. Text drawn with [Scene.clock] ticks by itself and needs none. */
 enum class Refresh { Daily, Hourly, Quarter, Minute }
@@ -17,7 +17,10 @@ class StyleSpec(val id: String, val label: String, val bare: Boolean = false)
 
 /** A setting that only this widget has. Values are stored as strings in [WidgetConfig.options]. */
 sealed class OptionSpec(val key: String, val label: String) {
-    class Toggle(key: String, label: String, val default: Boolean) : OptionSpec(key, label)
+    /** Styles named in [except] start the other way round. */
+    class Toggle(key: String, label: String, val default: Boolean, private val except: Set<String> = emptySet()) : OptionSpec(key, label) {
+        fun startsOn(style: String) = default != (style in except)
+    }
     class Choice(key: String, label: String, val choices: List<Pair<String, String>>, val default: String) : OptionSpec(key, label)
     class Text(key: String, label: String, val default: String, val hint: String = "", val lines: Int = 1) : OptionSpec(key, label)
     class Slider(key: String, label: String, val min: Int, val max: Int, val default: Int, val unit: String = "") : OptionSpec(key, label)

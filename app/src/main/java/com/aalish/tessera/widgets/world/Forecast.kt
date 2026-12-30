@@ -36,7 +36,7 @@ val forecastSpec = WidgetSpec(
     val wx = d.weather
     if (wx == null) { needs("add_location", "Choose a place", Action.Page("weather")); return@WidgetSpec }
     description = "Forecast for ${wx.place}. Today ${deg(wx.hi())} and ${deg(wx.lo())}"
-    tapAll(Action.Page("weather"))
+    tapAll(Action.Weather)
     val a = box
     when {
         w < 110 && style == "curve" -> wxSmall(wx)

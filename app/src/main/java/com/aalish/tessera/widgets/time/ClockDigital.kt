@@ -12,6 +12,7 @@ import com.aalish.tessera.core.draw.Scene
 import com.aalish.tessera.core.draw.Voice
 import com.aalish.tessera.core.model.Action
 import com.aalish.tessera.core.model.Category
+import com.aalish.tessera.core.model.Need
 import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.StyleSpec
@@ -26,6 +27,8 @@ private const val H12 = "hh"
 private const val T24 = "HH:mm"
 private const val T12 = "h:mm"
 
+private val nextAlarm = alarmOption()
+
 /** The flagship clock. */
 val clockDigitalSpec = WidgetSpec(
     id = "clock_digital", name = "Digital clock", category = Category.Time,
@@ -34,19 +37,21 @@ val clockDigitalSpec = WidgetSpec(
     styles = listOf(StyleSpec("line", "Classic"), StyleSpec("board", "Board"), StyleSpec("stack", "Stacked")),
     options = listOf(
         OptionSpec.Toggle("date", "Show the date", true),
+        nextAlarm,
         OptionSpec.Choice("accent_on", "Pop color on", listOf("auto" to "Automatic", "minutes" to "Minutes", "ones" to "Every 1", "colon" to "Colon", "none" to "Nothing"), "auto"),
     ),
-    refresh = Refresh.Daily,
+    needs = setOf(Need.Alarm), refresh = Refresh.Daily,
 ) {
     description = "Clock"
     val date = cfg.flag("date", true)
+    val alarm = alarmText(nextAlarm)
     whole(Action.Alarms)
     when {
         // Some languages have digits that a grid font lacks.
-        style == "board" && cellText(format("HH:mm"), blocky) != null -> board(date)
+        style == "board" && cellText(format("HH:mm"), blocky) != null -> board(date, alarm)
         w < 100 || h < 60 || (s < 100 && !wide) -> mini()
-        style == "stack" -> stack(date)
-        else -> classic(date)
+        style == "stack" -> stack(date, alarm)
+        else -> classic(date, alarm)
     }
 }
 
@@ -179,29 +184,36 @@ private fun Scene.dateDraw(l: DateLines, x: Float, top: Float, align: Align, fir
     clock("d MMMM", "d MMMM", x, top + l.height, l.s2, c.dim, align, 500, Voice.Label)
 }
 
-/** The date at the right end of a strip, centred on the middle. */
-private fun Scene.stripDate(left: Float) {
+/** The date at the right end of a strip, with the alarm as its last line, centred on the middle. */
+private fun Scene.stripSide(left: Float, date: Boolean, alarm: String?) {
     val a = area
     val l = dateFit(a.right - left, 19f, 13.5f)
-    dateDraw(l, a.right, cy - l.height / 2, Align.End)
-    calendarTap(RectF(left, 0f, w, h))
+    val lines = if (date) l.height else 0f
+    val gap = if (date) l.gap else 0f
+    val line = alarm?.takeIf { alarmWidth(it, l.s2) <= a.right - left && lines + gap + l.c2 <= a.height() }
+    val top = cy - (lines + if (line != null) gap + l.c2 else 0f) / 2
+    if (date) dateDraw(l, a.right, top, Align.End)
+    if (line != null) alarmLine(line, a.right, top + lines + gap + l.c2, l.s2, Align.End)
+    if (date) calendarTap(RectF(left, 0f, w, if (line != null) top + lines + gap / 2 else h))
 }
 
 // ---- stack ---------------------------------------------------------------------------------------------------------
 
-private fun Scene.stack(date: Boolean) {
+private fun Scene.stack(date: Boolean, alarm: String?) {
     val a = area
     val wt = 800
     if (strip) {
-        val showDate = date && w > 250
-        val p = pairFit(if (showDate) a.width() * 0.56f else a.width(), a.height() * 0.84f, wt, wt)
-        val left = if (showDate) a.left else cx - p.width / 2
+        val beside = (date || alarm != null) && w > 250
+        val p = pairFit(if (beside) a.width() * 0.56f else a.width(), a.height() * 0.84f, wt, wt)
+        val left = if (beside) a.left else cx - p.width / 2
         pairDraw(p, left, cy, wt, wt)
-        if (showDate) stripDate(left + p.width + 14)
+        if (beside) stripSide(left + p.width + 14, date, alarm)
         return
     }
-    val side = date && w >= 250 && w > h * 1.25f
-    val below = !side && date && (h >= 240 || (h > w * 1.1f && h >= 180))
+    val more = date || alarm != null
+    val side = more && w >= 250 && w > h * 1.25f
+    val foot = if (!side && more && (h >= 240 || (h > w * 1.1f && h >= 180))) footFit(a.width(), date, alarm) else null
+    val below = foot != null
     val gap = lead(wt, 0.18f)
     val dateH = if (below) 34f else 0f
     val size = fitClock(H24, if (side) a.width() * 0.5f else a.width(), (a.height() - dateH) / (2 + gap), wt)
@@ -213,29 +225,50 @@ private fun Scene.stack(date: Boolean) {
         // The date stands beside the minutes, on the same floor.
         val left = a.left + tw + (w * 0.05f).coerceIn(12f, 22f)
         val l = dateFit(a.right - left, (h * 0.21f).coerceIn(22f, 44f), (h * 0.1f).coerceIn(14f, 20f))
-        dateDraw(l, left, top + dh * (2 + gap) - l.height, Align.Start)
-        calendarTap(RectF(a.left + tw + 10, cy, w, h))
-    } else if (below) {
-        val ds = clockSize("EEE d MMM", a.width(), 15f, 500, Voice.Label)
-        clock("EEE d MMM", "EEE d MMM", cx, a.bottom, ds, c.dim, Align.Center, 500, Voice.Label)
-        calendarTap(RectF(0f, a.bottom - 30, w, h))
+        if (date) {
+            dateDraw(l, left, top + dh * (2 + gap) - l.height, Align.Start)
+            calendarTap(RectF(a.left + tw + 10, cy, w, h))
+        }
+        // The alarm keeps the hours company the way the date does the minutes.
+        if (alarm != null && alarmWidth(alarm, l.s2) <= a.right - left) alarmLine(alarm, left, top + l.c2, l.s2)
+    } else if (foot != null) {
+        val x = cx - foot.width / 2
+        foot.pattern?.let { clock(it, it, if (foot.alarm != null) x else cx, a.bottom, foot.size, c.dim, if (foot.alarm != null) Align.Start else Align.Center, 500, Voice.Label) }
+        foot.alarm?.let { alarmLine(it, x + foot.width, a.bottom, foot.size, Align.End) }
+        if (foot.pattern != null) calendarTap(RectF(0f, a.bottom - 30, if (foot.alarm != null) x + foot.date + 6 else w, h))
     }
+}
+
+/** One centred line with the date, the alarm or both, at [size]. */
+private class Foot(val pattern: String?, val alarm: String?, val size: Float, val date: Float, val width: Float)
+
+/** The fullest line that fits [maxW]. The month goes first, then the alarm: a line is never squeezed to hold both. */
+private fun Scene.footFit(maxW: Float, date: Boolean, alarm: String?): Foot? {
+    fun wide(p: String, size: Float) = if (cfg.font == Fonts.SYSTEM) clockWidth(p, size, 500, Voice.Label) else measure(format(p), size)
+    if (alarm != null) for (p in if (date) listOf("EEE d MMM", "EEE d") else listOf(null)) for (size in listOf(15f, 13.5f, 12.5f)) {
+        val dw = if (p != null) wide(p, size) else 0f
+        val all = dw + (if (p != null) size * 0.95f else 0f) + alarmWidth(alarm, size)
+        if (all <= maxW) return Foot(p, alarm, size, dw, all)
+    }
+    if (!date) return null
+    val size = clockSize("EEE d MMM", maxW, 15f, 500, Voice.Label)
+    return wide("EEE d MMM", size).let { Foot("EEE d MMM", null, size, it, it) }
 }
 
 // ---- line ----------------------------------------------------------------------------------------------------------
 
-private fun Scene.classic(date: Boolean) {
+private fun Scene.classic(date: Boolean, alarm: String?) {
     val a = area
     val wt = 500
     val tp = hourPattern(T24, T12)
     val nudge = if (grainy) 0f else 0.03f
     if (strip) {
-        val showDate = date && w > 250
-        val size = fitClock(tp, if (showDate) a.width() * 0.56f else a.width(), a.height() * 0.76f, wt)
+        val beside = (date || alarm != null) && w > 250
+        val size = fitClock(tp, if (beside) a.width() * 0.56f else a.width(), a.height() * 0.76f, wt)
         val base = cy + digitH(size, wt) / 2
-        if (showDate) {
+        if (beside) {
             time(a.left - size * nudge, base, size, Align.Start, wt)
-            stripDate(a.left + clockWidth(tp, size, wt) + 14)
+            stripSide(a.left + clockWidth(tp, size, wt) + 14, date, alarm)
         } else time(cx, base, size, Align.Center, wt)
         return
     }
@@ -245,49 +278,70 @@ private fun Scene.classic(date: Boolean) {
         val dh = digitH(size, wt)
         val l = dateFit(a.width() - 2, (s * 0.13f).coerceIn(18f, 30f), (s * 0.085f).coerceIn(13.5f, 18f))
         dateDraw(l, a.left + 1, a.top + 2, Align.Start)
+        val dateEnd = a.top + 2 + l.height
+        /** The alarm as the third line of the date. */
+        fun under() { alarmLine(alarm!!, a.left + 1, dateEnd + l.gap + l.c2, l.s2); calendarTap(RectF(0f, 0f, w, dateEnd + l.gap / 2)) }
+        val third = if (alarm != null && alarmWidth(alarm, l.s2) <= a.width() - 2) l.gap + l.c2 else 0f
         if (dh < a.height() * 0.22f) {
             // One line would leave most of a tall panel empty, so the minutes go under the hours.
             val gap = lead(wt, 0.2f)
-            val big = fitClock(H24, a.width(), (a.height() - l.height - 22) / (2 + gap), wt)
+            fun bigFor(taken: Float) = fitClock(H24, a.width(), (a.height() - taken - 22) / (2 + gap), wt)
+            var big = bigFor(l.height)
+            // Beside the minutes is free room. Without it the alarm goes under the date, if the digits hardly notice.
+            val corner = alarm != null && clockWidth(H24, big, wt) + 12 + alarmWidth(alarm, l.s2) <= a.width()
+            val below = !corner && third > 0f && bigFor(l.height + third) >= big * 0.8f
+            if (below) big = bigFor(l.height + third)
             stacked(a.left - big * nudge, a.bottom - digitH(big, wt) * (2 + gap), big, Align.Start, wt, wt, popOn(false), gap)
-            calendarTap(RectF(0f, 0f, w, a.top + l.height + 12))
+            if (corner) alarmLine(alarm!!, a.right, a.bottom, l.s2, Align.End)
+            if (below) under() else calendarTap(RectF(0f, 0f, w, a.top + l.height + 12))
             return
         }
         time(a.left - size * nudge, a.bottom, size, Align.Start, wt)
-        if (!d.use24h && a.bottom - dh - 14 > a.top + l.height + 20) clock("", "a", a.left + 1, a.bottom - dh - 9, 13f, c.dim, Align.Start, 600, Voice.Label)
-        calendarTap(RectF(0f, 0f, w, a.top + l.height + 12))
+        val ampm = !d.use24h && a.bottom - dh - 14 > a.top + l.height + 20
+        if (ampm) clock("", "a", a.left + 1, a.bottom - dh - 9, 13f, c.dim, Align.Start, 600, Voice.Label)
+        if (third > 0f && dateEnd + third + 14 <= a.bottom - dh - if (ampm) 20 else 0) under() else calendarTap(RectF(0f, 0f, w, a.top + l.height + 12))
         return
     }
     val ds = (s * 0.085f).coerceIn(13f, 17f)
-    val dateH = if (date) digitH(ds, 500, Voice.Label) + ds * 1.05f else 0f
-    val size = fitClock(tp, a.width(), a.height() - dateH, wt)
+    fun wide(p: String) = clockWidth(p, ds, 500, Voice.Label)
+    // The alarm shares the line under the time with the date, which gives up its long form for it but not its number.
+    val line = alarm?.takeIf { (if (date) wide("EEE d") + 14 else 0f) + alarmWidth(it, ds) <= a.width() - 2 }
+    val foot = date || line != null
+    val footH = if (foot) digitH(ds, 500, Voice.Label) + ds * 1.05f else 0f
+    // AM next to an alarm would read as part of it, so there it goes beside the time.
+    val ampm = if (d.use24h || !date) 0f else measure("AM", ds, 600)
+    val size = fitClock(tp, a.width() - if (line != null && ampm > 0) ampm + 10 else 0f, a.height() - footH, wt)
     val dh = digitH(size, wt)
-    val top = a.top + (a.height() - dh - dateH) / 2
+    val top = a.top + (a.height() - dh - footH) / 2
     time(a.left - size * nudge, top + dh, size, Align.Start, wt)
+    if (!foot) return
+    val y = top + dh + footH
+    val lineW = if (line != null) alarmWidth(line, ds) + 14 else 0f
+    if (ampm > 0) clock("", "a", a.right, if (line != null) top + dh else y, ds, c.dim, Align.End, 600, Voice.Label)
+    if (line != null) alarmLine(line, if (date) a.right else a.left + 1, y, ds, if (date) Align.End else Align.Start)
     if (!date) return
-    val y = top + dh + dateH
-    val ampm = if (d.use24h) 0f else measure("AM", ds, 600) + 10
-    val long = clockWidth("EEEE, d MMMM", ds, 500, Voice.Label) <= a.width() - ampm - 2
-    val p = if (long) "EEEE, d MMMM" else "EEE d MMM"
-    clock(p, p, a.left + 1, y, min(ds, clockSize(p, a.width() - ampm - 2, ds, 500, Voice.Label)), c.dim, Align.Start, 500, Voice.Label)
-    if (!d.use24h) clock("", "a", a.right, y, ds, c.dim, Align.End, 600, Voice.Label)
-    calendarTap(RectF(0f, top + dh + 4, w, h))
+    val room = a.width() - 2 - if (line != null) lineW else if (ampm > 0) ampm + 10 else 0f
+    val p = listOf("EEEE, d MMMM", "EEE d MMM").firstOrNull { wide(it) <= room } ?: if (line != null) "EEE d" else "EEE d MMM"
+    clock(p, p, a.left + 1, y, min(ds, clockSize(p, room, ds, 500, Voice.Label)), c.dim, Align.Start, 500, Voice.Label)
+    calendarTap(RectF(0f, top + dh + 4, if (line != null) a.right - lineW + 7 else w, h))
 }
 
 // ---- board ---------------------------------------------------------------------------------------------------------
 
-/** One way to lay the board out: digits [k] cells thick and the cells it takes. */
-private class Plan(val k: Int, val shape: Int, val pitch: Float, val rows: Int)
+/** One way to lay the board out: digits [k] cells thick, the cells it takes, and what it says besides the time. */
+private class Plan(val k: Int, val shape: Int, val pitch: Float, val cols: Int, val rows: Int, val dated: Boolean, val alarmed: Boolean)
 
 private const val LINE = 0
 private const val STACK = 1
 private const val BESIDE = 2
+/** Unlit rows between two lines of small letters; the tails of a g need two of them. */
+private const val LINE_GAP = 3
 
 /**
  * One lattice of cells from edge to edge, with the time lit in it. Everything on the panel is a cell of the same grid:
  * large digits are the small ones grown two or three times over, never text laid on a pattern.
  */
-private fun Scene.board(date: Boolean) {
+private fun Scene.board(date: Boolean, alarm: String?) {
     staleAfter(Refresh.Minute)
     val heavy = blocky
     val tall = if (heavy) HEAVY_ROWS else LIGHT_ROWS
@@ -297,27 +351,41 @@ private fun Scene.board(date: Boolean) {
     val w2 = cellText("00", heavy)!!.cols
     val w5 = cellText("00:00", heavy)!!.cols
     val dateWide = 29
+    val bell = alarmCells(alarm)
+    val shortDay = if (bell == null) 0 else listOf("EEE d", "d").firstNotNullOfOrNull { cellText(format(it)) }?.cols ?: 0
 
     var best: Plan? = null
     var bestScore = 0f
-    for (k in 1..6) for (shape in LINE..BESIDE) for (dated in listOf(false, true)) {
-        if (k == 5 || (dated && (!date || k == 1)) || (shape == BESIDE && !dated)) continue
+    for (k in 1..6) for (shape in LINE..BESIDE) for (dated in listOf(false, true)) for (alarmed in listOf(false, true)) {
+        if (k == 5 || (dated && !date) || (alarmed && bell == null) || ((dated || alarmed) && k == 1) || (alarmed && date && !dated) || (shape == BESIDE && !dated && !alarmed)) continue
+        // The date outranks the alarm: where only one of them has room, it is the date.
         val m = if (k == 1) 2 else 3
-        val under = if (dated && shape != BESIDE) LIGHT_ROWS + k + 2 else 0
-        val cols = when (shape) { STACK -> max(w2 * k, if (dated) dateWide - 2 else 0); BESIDE -> w5 * k + 4 + dateWide; else -> w5 * k } + m * 2
-        val rows = (if (shape == STACK) tall * 2 * k + k + 2 else tall * k) + under + m * 2 - (if (dated && shape == STACK) 1 else 0)
-        val p = floor(min(min(aw / cols, ah / rows), 6.4f) * u) / u
+        val aw2 = if (alarmed) bell!!.cols else 0
+        // Under the time a line holds both, date left and alarm right. Stacked digits are narrow, so there each has its own.
+        val lines = if (shape == BESIDE) 0 else if (shape == STACK && dated && alarmed) 2 else if (dated || alarmed) 1 else 0
+        val under = if (lines == 0) 0 else k + 2 + LIGHT_ROWS * lines + (lines - 1) * LINE_GAP
+        val wide = when (shape) {
+            STACK -> max(w2 * k, max(if (dated) dateWide - 2 else 0, aw2))
+            BESIDE -> w5 * k + 4 + max(if (dated) dateWide else 0, aw2)
+            else -> max(w5 * k, if (dated && alarmed) shortDay + 5 + aw2 else aw2)
+        }
+        val tallest = if (shape == BESIDE && dated && alarmed) max(tall * k, LIGHT_ROWS * 2 + LINE_GAP) else tall * k
+        val rows = (if (shape == STACK) tall * 2 * k + k + 2 else tallest) + under + m * 2 - (if ((dated || alarmed) && shape == STACK) 1 else 0)
+        val p = floor(min(min(aw / (wide + m * 2), ah / rows), 6.4f) * u) / u
         if (p <= 0f) continue
-        // Bigger digits win; cells too fine to see lose, and the date is worth a fair step in size.
+        // Bigger digits win; cells too fine to see lose, and the date and the alarm are each worth a fair step in size.
+        val fine = if (alarmed) 2.9f else 3.4f
         var score = p * k * (1 + 0.02f * k)
-        if (p < 3.4f) score *= (p / 3.4f) * (p / 3.4f) * 0.7f
+        if (p < fine) score *= (p / fine) * (p / fine) * 0.7f
         if (dated) score *= 1.35f
-        if (score > bestScore) { bestScore = score; best = Plan(k, if (dated) shape or 4 else shape, p, rows - m * 2) }
+        if (alarmed) score *= 1.25f
+        if (score > bestScore) { bestScore = score; best = Plan(k, shape, p, wide, rows - m * 2, dated, alarmed) }
     }
     val plan = best ?: return
     val k = plan.k
-    val shape = plan.shape and 3
-    val dated = plan.shape and 4 != 0
+    val shape = plan.shape
+    val dated = plan.dated
+    val ring = bell?.takeIf { plan.alarmed }
     val p = plan.pitch
     val b = Board(((w - p * 0.9f) / p).toInt() + 1, ((h - p * 0.9f) / p).toInt() + 1)
 
@@ -340,11 +408,10 @@ private fun Scene.board(date: Boolean) {
     mask.recycle()
 
     val on = popOn(shape != STACK)
-    val widest = when (shape) { STACK -> max(w2 * k, if (dated) dateWide - 2 else 0); BESIDE -> w5 * k + 4 + dateWide; else -> w5 * k }
     // On a wide board the time starts at the left like any line of text; the empty cells after it are part of the look.
-    val left = ((b.cols - widest) / 2).let { if (k == 1 || roundShape) it else min(it, max(4, (cfg.corner * 0.5f / p).toInt())) }
+    val left = ((b.cols - plan.cols) / 2).let { if (k == 1 || roundShape) it else min(it, max(4, (cfg.corner * 0.5f / p).toInt())) }
     val top = (b.rows - plan.rows) / 2
-    val base = top + tall * k
+    val base = top + tall * k + if (shape == BESIDE) (plan.rows - tall * k + 1) / 2 else 0
     fun put(t: String, x: Int, y: Int, min: Boolean, centred: Boolean = false) {
         val text = cellText(t, heavy)!!.grown(k, !blocky)
         val at = if (centred) x + (w2 * k - text.cols) / 2 else x
@@ -364,16 +431,26 @@ private fun Scene.board(date: Boolean) {
             b.fill(c0 + k - k / 2, base + 1, k, k, c.pop)
         }
     } else format(hourPattern(T24, T12)).let { put(it, if (k == 1 && shape == LINE) (b.cols - cellText(it, heavy)!!.cols + 1) / 2 else left, base, false) }
+    // Where the first line of small letters stands, and the alarm if it needs a line of its own.
+    val pair = dated && ring != null
+    val first = if (shape != BESIDE) end + k + 2 + LIGHT_ROWS else if (pair) base + (LINE_GAP - tall * k + LIGHT_ROWS * 2 + 1) / 2 - LIGHT_ROWS - LINE_GAP else base
+    val ringAt = if (ring != null) b.cols - left - ring.cols else 0
     if (dated) {
-        val room = when (shape) { BESIDE -> dateWide + 2; else -> b.cols - left * 2 + 1 }
-        val day = listOf("EEEE d MMMM", "EEEE d MMM", "EEE d MMMM", "EEE d MMM", "EEE d", "EEE", "d.M").firstNotNullOfOrNull { pt -> cellText(format(pt))?.takeIf { it.cols <= room } }
+        val room = when (shape) { BESIDE -> plan.cols - w5 * k - 2; LINE -> b.cols - left * 2 + 1 - if (ring != null) ring.cols + 5 else 0; else -> b.cols - left * 2 + 1 }
+        // Longer dates only when they leave clear air before the alarm.
+        val air = if (shape == LINE && ring != null) 5 else 0
+        val day = listOf("EEEE d MMMM", "EEEE d MMM", "EEE d MMMM", "EEE d MMM", "EEE d", "EEE", "d.M").firstNotNullOfOrNull { pt -> cellText(format(pt))?.takeIf { it.cols <= room - if (pt.length > 5) air else 0 } }
         if (day != null) {
             val dx = if (shape == BESIDE) b.cols - left - day.cols else if (shape == STACK && k == 1) left + (w2 * k - day.cols) / 2 else left
-            val dy = if (shape == BESIDE) base else end + k + 2 + LIGHT_ROWS
-            b.write(day, dx, dy, c.dim)
-            if (shape == STACK && on == Pop.Colon) b.fill(dx + day.cols + 1, dy - 2, 2, 2, c.pop)
-            calendarTap(if (shape == BESIDE) RectF(x0 + (dx - 2) * p, 0f, w, h) else RectF(0f, y0 + (end + 1) * p, w, h))
+            b.write(day, dx, first, c.dim)
+            if (shape == STACK && on == Pop.Colon) b.fill(dx + day.cols + 1, first - 2, 2, 2, c.pop)
+            calendarTap(when {
+                shape == BESIDE -> RectF(x0 + (dx - 2) * p, 0f, w, if (pair) y0 + (first + 1) * p else h)
+                shape == LINE && pair -> RectF(0f, y0 + (end + 1) * p, x0 + (ringAt - 2) * p, h)
+                else -> RectF(0f, y0 + (end + 1) * p, w, if (pair) y0 + (first + 1) * p else h)
+            })
         }
     }
+    ring?.write(b, if (shape == BESIDE || (shape == LINE && pair)) ringAt else left, if (!pair || shape == LINE) first else first + LIGHT_ROWS + LINE_GAP, c.dim, this)
     b.show(this, cx, cy, p)
 }

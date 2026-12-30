@@ -5,6 +5,7 @@ import com.aalish.tessera.core.draw.Scene
 import com.aalish.tessera.core.draw.Voice
 import com.aalish.tessera.core.model.Action
 import com.aalish.tessera.core.model.Category
+import com.aalish.tessera.core.model.Need
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.StyleSpec
 import com.aalish.tessera.core.model.WidgetSpec
@@ -16,20 +17,23 @@ private val NUMBERS = listOf(
     "twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
 )
 private fun hourWord(h: Int) = NUMBERS[h % 12]
+private val nextAlarm = alarmOption(true, "grid")
+
 /** The time written out. Redrawn every minute, since none of it can tick natively. */
 val clockWordsSpec = WidgetSpec(
     id = "clock_words", name = "Word clock", category = Category.Time,
     blurb = "The time lit up in a grid of letters, or written the way you would say it.",
     cols = 2, rows = 2,
     styles = listOf(StyleSpec("grid", "Letter grid"), StyleSpec("phrase", "Spoken")),
-    refresh = Refresh.Minute,
+    options = listOf(nextAlarm),
+    needs = setOf(Need.Alarm), refresh = Refresh.Minute,
 ) {
     val words = spoken(d.now)
     description = words.joinToString(" ")
     whole(Action.Alarms)
     when {
-        style != "phrase" && lettersFit() -> letterGrid()
-        else -> lines(words)
+        style != "phrase" && lettersFit() -> letterGrid(alarmText(nextAlarm))
+        else -> lines(words, alarmText(nextAlarm))
     }
 }
 
@@ -62,8 +66,13 @@ private fun breaks(words: List<String>): List<List<List<String>>> {
 }
 
 /** Sets the words as large as the box allows, choosing the line breaks that give the biggest type. The full stop pops. */
-private fun Scene.lines(spoken: List<String>) {
+private fun Scene.lines(spoken: List<String>, alarm: String?) {
     val a = area
+    val small = (s * 0.085f).coerceIn(13f, 17f)
+    if (alarm != null && h >= 130 && alarmWidth(alarm, small) <= a.width()) {
+        alarmLine(alarm, a.left, a.bottom, small)
+        a.bottom -= digitH(small, 500, Voice.Label) + small * 0.8f
+    }
     val wt = 600
     val lh = if (grainy) 1.12f else 1.04f
     val words = spoken.dropLast(1) + (spoken.last() + ".")
@@ -145,10 +154,10 @@ private fun litWords(t: ZonedDateTime): Set<Int> {
 
 private class GridFit(val layout: Layout, val px: Float, val py: Float, val size: Float)
 
-private fun Scene.gridFit(): GridFit {
+private fun Scene.gridFit(foot: Float = 8f): GridFit {
     val inset = pad * 0.7f
     val gw = w - inset * 2
-    val gh = h - inset * 2 - 8f
+    val gh = h - inset * 2 - foot
     var best: GridFit? = null
     for (cols in 7..26) {
         val l = flow(cols)
@@ -164,12 +173,15 @@ private fun Scene.gridFit(): GridFit {
 private fun Scene.lettersFit() = gridFit().size >= 10f
 
 /** A wall of letters in which the words of the current time are lit and the hour pops. Four dots count the minutes past the five. */
-private fun Scene.letterGrid() {
-    val g = gridFit()
+private fun Scene.letterGrid(alarm: String?) {
     val inset = pad * 0.7f
+    // With an alarm the last line has it on the right and the dots on the left, and the letters make room for it.
+    val small = (s * 0.075f).coerceIn(12.5f, 15f)
+    val fits = if (alarm != null && h >= 130 && alarmWidth(alarm, small) + 60 <= w - inset * 2) gridFit(18f).takeIf { it.size >= 10f } else null
+    val g = fits ?: gridFit()
     val rows = g.layout.rows
     val gh = rows.size * g.py
-    val top = (h - 9f - gh) / 2
+    val top = if (fits != null) (h - 22f - gh) / 2 else (h - 9f - gh) / 2
     // Grid letters round to whole pixels, so round down or neighbours would touch.
     val size = fit("0", 1e6f, g.size * digitH(100f, 600) / 100f, 600)
     // At this size a letter of dots gives off little light, so lit ones close up into solid strokes.
@@ -186,5 +198,9 @@ private fun Scene.letterGrid() {
     val extra = d.now.minute % 5
     val dy = top + gh + (h - top - gh) / 2
     val step = max(9f, g.px * 0.7f)
-    for (i in 0 until 4) marks(floatArrayOf(crisp(cx + (i - 1.5f) * step), crisp(dy)), 2, 3.8f, if (i < extra) c.text else c.track)
+    // Under the first and the last column of letters.
+    val edge = inset + (g.px - measure("M", size, 600, Voice.Display)) / 2
+    val x0 = if (fits != null) edge + 1.9f else cx - 1.5f * step
+    for (i in 0 until 4) marks(floatArrayOf(crisp(x0 + i * step), crisp(dy)), 2, 3.8f, if (i < extra) c.text else c.track)
+    if (fits != null) alarmLine(alarm!!, w - edge, dy + digitH(small, 500, Voice.Label) / 2, small, Align.End)
 }

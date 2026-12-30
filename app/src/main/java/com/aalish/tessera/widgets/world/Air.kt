@@ -35,7 +35,7 @@ val airSpec = WidgetSpec(
     if (wx == null) { needs("add_location", "Choose a place", Action.Page("weather")); return@WidgetSpec }
     val m = metric(wx, cfg.opt("metric", "uv"))
     description = "${m.label} ${m.value} ${m.unit}, ${m.level}"
-    tapAll(Action.Page("weather"))
+    tapAll(Action.Weather)
     val a = box
     when {
         style == "grid" && min(a.width(), a.height()) >= 44 -> airGrid(wx, m)

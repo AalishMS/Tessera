@@ -115,6 +115,11 @@ class Store private constructor(ctx: Context) {
             java.util.TimeZone.getDefault().id.let { it.startsWith("America/") || it.startsWith("US/") || it.startsWith("Pacific/") || it.startsWith("Africa/Monrovia") })
         set(v) = edit { putBoolean("fahrenheit", v) }
 
+    /** What a tap on the weather opens: "" to find out which app the phone has, "tessera" for our own page, or a package name. */
+    var weatherApp: String
+        get() = p.getString("weatherApp", "") ?: ""
+        set(v) = edit { putString("weatherApp", v) }
+
     var stepGoal: Int
         get() = p.getInt("stepGoal", 8000)
         set(v) = edit { putInt("stepGoal", v) }

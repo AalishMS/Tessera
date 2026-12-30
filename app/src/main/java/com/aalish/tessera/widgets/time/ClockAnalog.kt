@@ -7,6 +7,7 @@ import com.aalish.tessera.core.draw.Scene
 import com.aalish.tessera.core.draw.Voice
 import com.aalish.tessera.core.model.Action
 import com.aalish.tessera.core.model.Category
+import com.aalish.tessera.core.model.Need
 import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.PanelMode
 import com.aalish.tessera.core.model.PanelShape
@@ -22,6 +23,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+private val nextAlarm = alarmOption()
+
 /** Analog clock. The user's panel shape is the dial; the hands are native and tick by themselves. */
 val clockAnalogSpec = WidgetSpec(
     id = "clock_analog", name = "Analog clock", category = Category.Time,
@@ -31,8 +34,9 @@ val clockAnalogSpec = WidgetSpec(
     options = listOf(
         OptionSpec.Toggle("seconds", "Second hand, except in Pixel", true),
         OptionSpec.Choice("beside", "Next to the dial when there is room", listOf("date" to "Date", "time" to "Time", "none" to "Nothing"), "date"),
+        nextAlarm,
     ),
-    refresh = Refresh.Daily,
+    needs = setOf(Need.Alarm), refresh = Refresh.Daily,
     panel = PanelMode.Own,
     defaults = { if (it.style == "dots" || it.style == "numerals") it else it.copy(shape = PanelShape.Circle) },
 ) {
@@ -41,6 +45,9 @@ val clockAnalogSpec = WidgetSpec(
     val beside = cfg.opt("beside", "date")
     val side = wide && w >= 200 && beside != "none"
     val below = !side && h >= w * 1.4f && w >= 100 && beside != "none"
+    // Words under a dial need one more line for the alarm; words beside it always have the height.
+    val alarm = (if (side || below) alarmText(nextAlarm) else null)?.takeIf { side || h - w >= 68f }
+    val words = if (alarm != null) 72f else 52f
     val dial: RectF
     // How far inside the dial square a circle can reach without leaving the shape.
     val reach = when (cfg.shape) { PanelShape.Cookie -> 0.9f; PanelShape.Flower -> 0.84f; PanelShape.Clover -> 0.74f; else -> 1f }
@@ -50,7 +57,7 @@ val clockAnalogSpec = WidgetSpec(
         panel(shape = if (roundShape) PanelShape.Squircle else cfg.shape)
         val inset = when { bare -> 1f; roundShape -> pad * 0.62f; else -> pad * 0.2f }
         // When tall, the dial and the words under it are centred as one group.
-        val top = if (side) inset else max(inset, (h - (w - inset * 2) - 52f) / 2)
+        val top = if (side) inset else max(inset, (h - (w - inset * 2) - words) / 2)
         dial = if (side) RectF(inset, inset, h - inset, h - inset) else RectF(inset, top, w - inset, top + w - inset * 2)
         if (roundShape && !bare) path(panelOutline(dial), c.tile)
         r = dial.width() / 2 * (if (roundShape) reach else 1f) - if (roundShape) 0f else pad * 0.3f
@@ -76,17 +83,24 @@ val clockAnalogSpec = WidgetSpec(
         val left = if (side) dial.right + (h * 0.1f).coerceIn(10f, 22f) else cx
         val maxW = if (side) w - pad - left else w - pad * 2
         val al = if (side) Align.Start else Align.Center
-        val mid = if (side) cy else min(dial.bottom + 30f, (dial.bottom + h - pad * 0.5f) / 2)
+        val mid = if (side) cy else min(dial.bottom + if (alarm != null) 40f else 30f, (dial.bottom + h - pad * 0.5f) / 2)
         val room = if (side) h else 130f
+        // The alarm is the last line of the words, in the size of the one above it.
+        fun more(size: Float) = if (alarm != null && alarmWidth(alarm, size) <= maxW) size * 0.75f + digitH(size, 500, Voice.Label) else 0f
+        var foot = h
+        fun last(base: Float, size: Float, add: Float) { if (add > 0f) { alarmLine(alarm!!, left, base + add, size, al); foot = base + size * 0.36f } }
         if (beside == "time") {
             val ds = (room * 0.085f).coerceIn(12.5f, 17f)
             val cap = digitH(ds, 500, Voice.Label)
             val size = fitClock(hourPattern("HH:mm", "h:mm"), maxW, room * 0.3f - (if (side) 0f else ds), 600)
             val dh = digitH(size, 600)
-            val top = mid - (dh + ds * 0.9f + cap) / 2
-            clock("HH:mm", "h:mm", left - (if (side) size * 0.03f else 0f), top + dh, size, c.text, al, 600)
             val p = if (clockWidth("EEEE d MMMM", ds, 500, Voice.Label) <= maxW) "EEEE d MMMM" else "EEE d MMM"
-            clock(p, p, left, top + dh + ds * 0.9f + cap, clockSize(p, maxW, ds, 500, Voice.Label), c.dim, al, 500, Voice.Label)
+            val ps = clockSize(p, maxW, ds, 500, Voice.Label)
+            val add = more(ps)
+            val top = mid - (dh + ds * 0.9f + cap + add) / 2
+            clock("HH:mm", "h:mm", left - (if (side) size * 0.03f else 0f), top + dh, size, c.text, al, 600)
+            clock(p, p, left, top + dh + ds * 0.9f + cap, ps, c.dim, al, 500, Voice.Label)
+            last(top + dh + ds * 0.9f + cap, ps, add)
         } else {
             val big = (room * if (side && h < 112) 0.3f else 0.22f).coerceIn(19f, 44f)
             val v = if (big >= 26f) Voice.Display else Voice.Label
@@ -94,11 +108,13 @@ val clockAnalogSpec = WidgetSpec(
             val s2 = clockSize("d MMMM", maxW, (room * 0.09f).coerceIn(13f, 20f), 500, Voice.Label)
             val c1 = digitH(s1, 600, v)
             val c2 = digitH(s2, 500, Voice.Label)
-            val top = mid - (c1 + s2 * 0.75f + c2) / 2
+            val add = more(s2)
+            val top = mid - (c1 + s2 * 0.75f + c2 + add) / 2
             clock("EEEE", "EEEE", left, top + c1, s1, c.text, al, 600, v)
             clock("d MMMM", "d MMMM", left, top + c1 + s2 * 0.75f + c2, s2, c.dim, al, 500, Voice.Label)
+            last(top + c1 + s2 * 0.75f + c2, s2, add)
         }
-        tap(if (side) RectF(left - 6, 0f, w, h) else RectF(0f, dial.bottom, w, h), Action.CalendarAt(nowMs))
+        tap(if (side) RectF(left - 6, 0f, w, foot) else RectF(0f, dial.bottom, w, foot), Action.CalendarAt(nowMs))
     }
 }
 

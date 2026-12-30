@@ -33,7 +33,7 @@ val weatherSpec = WidgetSpec(
     val wx = d.weather
     if (wx == null) { needs("add_location", "Choose a place", Action.Page("weather")); return@WidgetSpec }
     description = "${wx.place}, ${deg(wx.temp)}, ${wx.sky.label.lowercase()}"
-    tapAll(Action.Page("weather"))
+    tapAll(Action.Weather)
     when {
         w < 110 && h < 150 && style == "big" -> bigSmall(wx)
         w < 110 && h < 150 && style == "hours" -> hoursSmall(wx)

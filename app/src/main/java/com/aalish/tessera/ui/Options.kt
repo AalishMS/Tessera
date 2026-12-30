@@ -88,7 +88,7 @@ fun OptionsTab(cfg: WidgetConfig, spec: WidgetSpec, onChange: (WidgetConfig) -> 
     if (spec.options.isNotEmpty()) Spacer(Modifier.height(4.dp))
     spec.options.forEach { o ->
         when (o) {
-            is OptionSpec.Toggle -> SwitchRow(o.label, cfg.flag(o.key, o.default)) { onChange(cfg.with(o.key, if (it) "1" else "0")) }
+            is OptionSpec.Toggle -> SwitchRow(o.label, cfg.flag(o.key, o.startsOn(cfg.style))) { onChange(cfg.with(o.key, if (it) "1" else "0")) }
             is OptionSpec.Choice -> {
                 Heading(o.label)
                 val v = cfg.opt(o.key, o.default)
@@ -329,13 +329,14 @@ private fun AppsRow(o: OptionSpec.Apps, value: String, onChange: (String) -> Uni
     if (open) AppPicker(list, o.max, { open = false }) { onChange(it.joinToString(",")); if (it.size >= o.max && list.size < o.max) open = false }
 }
 
+/** All apps by name, those that [first] picks out before the others. */
 @Composable
-fun AppPicker(chosen: List<String>, max: Int, onDismiss: () -> Unit, onChange: (List<String>) -> Unit) {
+fun AppPicker(chosen: List<String>, max: Int, onDismiss: () -> Unit, title: String = if (max == 1) "Open which app?" else "Choose up to $max apps", first: (AppEntry) -> Boolean = { false }, onChange: (List<String>) -> Unit) {
     val ctx = LocalContext.current
     val c = MaterialTheme.colorScheme
-    val apps by produceState<List<AppEntry>>(emptyList()) { value = withContext(Dispatchers.IO) { Sources.launchableApps(ctx) } }
+    val apps by produceState<List<AppEntry>>(emptyList()) { value = withContext(Dispatchers.IO) { Sources.launchableApps(ctx).sortedByDescending(first) } }
     var q by remember { mutableStateOf("") }
-    PickerSheet(if (max == 1) "Open which app?" else "Choose up to $max apps", onDismiss) {
+    PickerSheet(title, onDismiss) {
         Field(q, "Search apps", Modifier.padding(horizontal = 20.dp), icon = "search") { q = it }
         LazyColumn(Modifier.padding(top = 8.dp)) {
             items(apps.filter { q.isBlank() || it.label.contains(q.trim(), true) }, key = { it.pkg }) { a ->
