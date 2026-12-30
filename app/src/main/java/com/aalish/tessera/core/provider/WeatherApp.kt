@@ -49,6 +49,10 @@ object WeatherApp {
     /** Name of the app that [i] opens. */
     fun name(ctx: Context, i: Intent): String? = ctx.packageManager.let { pm -> pm.resolveActivity(i, 0)?.activityInfo?.applicationInfo?.let { pm.getApplicationLabel(it).toString() } }
 
-    /** Whether [a] looks like a weather app, to list it before the others. */
-    fun likely(a: AppEntry) = a.pkg in KNOWN || WORDS.any { a.pkg.contains(it, true) || a.label.contains(it, true) }
+    /** Tells which apps look like weather apps, to list them before the others. */
+    fun likely(ctx: Context): (AppEntry) -> Boolean {
+        val say = Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.APP_WEATHER")
+        val known = KNOWN + ctx.packageManager.queryIntentActivities(say, 0).map { it.activityInfo.packageName }
+        return { a -> a.pkg in known || WORDS.any { a.pkg.contains(it, true) || a.label.contains(it, true) } }
+    }
 }

@@ -274,7 +274,7 @@ private fun WeatherAppRow(ask: Long) {
         Chip("Tessera", chosen == WeatherApp.OWN) { store.weatherApp = WeatherApp.OWN }
     }
     Text(note, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (picking) AppPicker(emptyList(), 1, { picking = false; waiting = false }, "Which app shows your weather?", WeatherApp::likely) { l ->
+    if (picking) AppPicker(emptyList(), 1, { picking = false; waiting = false }, "Which app shows your weather?", remember { WeatherApp.likely(ctx) }) { l ->
         picking = false
         store.weatherApp = l.first()
         if (waiting) { waiting = false; WeatherApp.intent(ctx)?.let { runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } }
