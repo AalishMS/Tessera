@@ -10,6 +10,7 @@ import com.aalish.tessera.core.data.BatteryInfo
 import com.aalish.tessera.core.draw.Align
 import com.aalish.tessera.core.draw.Anim
 import com.aalish.tessera.core.draw.Scene
+import com.aalish.tessera.core.draw.dial
 import com.aalish.tessera.core.draw.Shapes
 import com.aalish.tessera.core.draw.Voice
 import com.aalish.tessera.core.model.Action
@@ -100,8 +101,7 @@ private fun Scene.batRing(k: Bat) {
     val x = if (row) a.left + r else cx
     val y = if (row) cy else a.top + (a.height() - subH) / 2
     val sw = (r * 0.17f).coerceIn(4.5f, 16f)
-    ring(x, y, r - sw / 2, sw, c.track)
-    if (k.level > 0) arc(x, y, r - sw / 2, 0f, 360f * k.f, sw, k.tone)
+    dial(x, y, r - sw / 2, sw, k.f, k.tone, tip = c.pop)
     val inner = r - sw
     val tiny = r < 30
     val size = if (tiny) fit("${k.level}", inner * 1.5f, inner * 0.62f, 600) else fitPct(k, inner * 1.5f, inner * 0.56f)

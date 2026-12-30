@@ -55,12 +55,11 @@ internal val Scene.box: RectF
 internal val Scene.lightBehind: Boolean
     get() = if (c.clear || (c.bg ushr 24) < 140) !c.dark else c.bg.tone() > 86
 
-/** A status colour, or [fallback] where it would sink into a vivid or gradient panel. */
+/** A status colour, or [fallback] where it would sink into the panel. */
 internal fun Scene.status(tone: Int, fallback: Int = c.accent): Int {
     if (c.clear || (c.bg ushr 24) < 140) return tone
     val t = tone.tone()
-    val near = abs(t - c.bg.tone()) < 26 || (c.bg2?.let { abs(t - it.tone()) < 26 } ?: false)
-    return if (near) fallback else tone
+    return if (abs(t - c.bg.tone()) < 26) fallback else tone
 }
 
 internal fun deg(v: Double): String = "${v.roundToInt().let { if (it == 0) 0 else it }}°"

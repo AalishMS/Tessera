@@ -8,8 +8,6 @@ import android.graphics.Paint
 import android.graphics.Shader
 import androidx.test.core.app.ApplicationProvider
 import com.aalish.tessera.core.data.SampleData
-import com.aalish.tessera.core.model.Backdrop
-import com.aalish.tessera.core.model.PanelShape
 import com.aalish.tessera.core.model.WidgetConfig
 import com.aalish.tessera.core.render.Ambient
 import com.aalish.tessera.core.render.FaceRenderer
@@ -38,21 +36,7 @@ class PhoneSheet {
     private val widths = mapOf(1 to 57f, 2 to 125f, 3 to 198f, 4 to 271f, 5 to 344f)
     private fun cells(c: Int, r: Int) = widths.getValue(c) to (r * 106f - 12)
 
-    private fun WidgetConfig.overridden(): WidgetConfig {
-        var x = this
-        prop("opts")?.split(';')?.forEach { kv ->
-            val (k, v) = kv.split('=', limit = 2)
-            x = when (k) {
-                "style" -> x.copy(style = v)
-                "font" -> x.copy(font = v)
-                "backdrop" -> x.copy(backdrop = Backdrop.valueOf(v))
-                "shape" -> x.copy(shape = PanelShape.valueOf(v))
-                "scale" -> x.copy(scale = v.toFloat())
-                else -> x.with(k, v)
-            }
-        }
-        return x
-    }
+    private fun WidgetConfig.overridden() = overridden(prop("opts"))
 
     private fun wallpaper(cv: Canvas, w: Float, h: Float, light: Boolean) {
         val p = Paint()
@@ -63,7 +47,7 @@ class PhoneSheet {
     @Test
     fun render() {
         val data = SampleData.snapshot(now)
-        val k = 1.6f
+        val k = 2f
         val gap = 16f
         val top = 18f
         val ids = prop("only")?.split(',') ?: Registry.all.map { it.id }
@@ -88,8 +72,8 @@ class PhoneSheet {
                     val (w, h) = dims[j]
                     lp.color = if (light) 0xCC000000.toInt() else 0xCCFFFFFF.toInt()
                     cv.drawText("${st.id} ${a}x$r", x, y + 8, lp)
-                    val n = cv.save(); cv.translate(x, y + top - 5)
-                    FaceRenderer.draw(ctx, cv, w, h, 1f, sp.newConfig(st.id).overridden(), data, emptyMap(), Ambient(if (light) 0xFFB4532A.toInt() else 0xFF5B74E8.toInt(), !light, light))
+                    val n = cv.save(); cv.translate(x, y + top - 5); cv.scale(1 / k, 1 / k)
+                    FaceRenderer.draw(ctx, cv, w * k, h * k, k, sp.newConfig(st.id).overridden(), data, emptyMap(), Ambient(if (light) 0xFFB4532A.toInt() else 0xFF5B74E8.toInt(), !light, light))
                     cv.restoreToCount(n)
                     x += w + gap
                 }

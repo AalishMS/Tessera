@@ -2,6 +2,7 @@ package com.aalish.tessera.core.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.aalish.tessera.core.model.ConfigFormat
 import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.WidgetConfig
@@ -19,7 +20,7 @@ data class Place(val name: String, val lat: Double, val lon: Double, val auto: B
 
 /** A saved look the user can apply to any widget. */
 @Serializable
-data class SavedLook(val id: String, val name: String, val config: WidgetConfig)
+data class SavedLook(val id: String, val name: String, @Serializable(with = ConfigFormat::class) val config: WidgetConfig)
 
 /** Everything the app remembers. Small, synchronous and safe to call from receivers. */
 class Store private constructor(ctx: Context) {
@@ -33,11 +34,15 @@ class Store private constructor(ctx: Context) {
     fun touch() { _version.value++ }
 
     // Placed widgets
-    fun config(id: Int): WidgetConfig? = p.getString("cfg:$id", null)?.let { runCatching { json.decodeFromString(WidgetConfig.serializer(), it) }.getOrNull() }
+    fun config(id: Int): WidgetConfig? = p.getString("cfg:$id", null)?.let { runCatching { json.decodeFromString(ConfigFormat, it) }.getOrNull() }?.let { c ->
+        // A design that no longer exists turns into the widget's first one.
+        val styles = Registry.find(c.kind)?.styles.orEmpty()
+        if (styles.isEmpty() || styles.any { it.id == c.style }) c else c.copy(style = styles.first().id)
+    }
     fun setConfig(id: Int, c: WidgetConfig) {
         // Dates left at their default are pinned now, or "42 days to go" would stay 42 forever.
         val dates = Registry.find(c.kind)?.options.orEmpty().filterIsInstance<OptionSpec.Date>().filter { it.key !in c.options }.associate { it.key to it.default }
-        edit { putString("cfg:$id", json.encodeToString(WidgetConfig.serializer(), if (dates.isEmpty()) c else c.copy(options = c.options + dates))) }
+        edit { putString("cfg:$id", json.encodeToString(ConfigFormat, if (dates.isEmpty()) c else c.copy(options = c.options + dates))) }
     }
     fun forget(id: Int) = edit { remove("cfg:$id"); remove("st:$id"); remove("pace:$id") }
     fun moveWidget(from: Int, to: Int) {
@@ -55,10 +60,10 @@ class Store private constructor(ctx: Context) {
     fun setPace(id: Int, r: Refresh) { if (pace(id) != r) p.edit().putInt("pace:$id", r.ordinal).apply() }
 
     /** Config chosen in the app and waiting for the launcher to create its widget. */
-    fun setPending(c: WidgetConfig) = edit { putString("pending", json.encodeToString(WidgetConfig.serializer(), c)); putLong("pendingAt", System.currentTimeMillis()) }
+    fun setPending(c: WidgetConfig) = edit { putString("pending", json.encodeToString(ConfigFormat, c)); putLong("pendingAt", System.currentTimeMillis()) }
     fun takePending(kind: String): WidgetConfig? {
         if (System.currentTimeMillis() - p.getLong("pendingAt", 0) > 180_000) return null
-        val c = p.getString("pending", null)?.let { runCatching { json.decodeFromString(WidgetConfig.serializer(), it) }.getOrNull() } ?: return null
+        val c = p.getString("pending", null)?.let { runCatching { json.decodeFromString(ConfigFormat, it) }.getOrNull() } ?: return null
         if (c.kind != kind) return null
         edit { remove("pending"); remove("pendingAt") }
         return c
@@ -66,8 +71,8 @@ class Store private constructor(ctx: Context) {
 
     // House style: the look new widgets start with
     var house: WidgetConfig?
-        get() = p.getString("house", null)?.let { runCatching { json.decodeFromString(WidgetConfig.serializer(), it) }.getOrNull() }
-        set(v) = edit { if (v == null) remove("house") else putString("house", json.encodeToString(WidgetConfig.serializer(), v)) }
+        get() = p.getString("house", null)?.let { runCatching { json.decodeFromString(ConfigFormat, it) }.getOrNull() }
+        set(v) = edit { if (v == null) remove("house") else putString("house", json.encodeToString(ConfigFormat, v)) }
 
     var looks: List<SavedLook>
         get() = p.getString("looks", null)?.let { runCatching { json.decodeFromString(ListSerializer(SavedLook.serializer()), it) }.getOrNull() } ?: emptyList()

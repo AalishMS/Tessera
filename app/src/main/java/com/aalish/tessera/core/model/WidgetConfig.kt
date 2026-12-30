@@ -1,7 +1,14 @@
 package com.aalish.tessera.core.model
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNames
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonTransformingSerializer
+import kotlinx.serialization.json.contentOrNull
 
 @Serializable enum class ColorSource(val label: String) { Wallpaper("Wallpaper"), System("System accent"), Custom("Custom") }
 
@@ -11,9 +18,16 @@ import kotlinx.serialization.json.Json
 
 @Serializable enum class ThemeMode(val label: String) { Auto("Auto"), Light("Light"), Dark("Dark") }
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable enum class Backdrop(val label: String) {
-    Solid("Solid"), Tonal("Tonal"), Vivid("Vivid"), Gradient("Gradient"), Glass("Glass"), Outline("Outline"), Clear("Transparent"), Black("Black")
+    Solid("Solid"),
+    /** Widgets saved with the old Vivid and Gradient materials come back as this. */
+    @JsonNames("Vivid", "Gradient") Tonal("Tonal"),
+    Glass("Glass"), Outline("Outline"), Clear("Transparent"), Black("Black")
 }
+
+/** What marks are made of. Dots and Pixels put text, rings, bars, icons and pictures on a grid. */
+@Serializable enum class Grain(val label: String) { Smooth("Smooth"), Dots("Dots"), Pixels("Pixels") }
 
 @Serializable enum class PanelShape(val label: String) {
     Rounded("Rounded"), Squircle("Squircle"), Pill("Pill"), Circle("Circle"), Cookie("Cookie"), Clover("Clover"), Flower("Flower"), Arch("Arch"), Ticket("Ticket")
@@ -31,6 +45,9 @@ data class WidgetConfig(
     val palette: PaletteStyle = PaletteStyle.Tonal,
     val theme: ThemeMode = ThemeMode.Auto,
     val backdrop: Backdrop = Backdrop.Solid,
+    val grain: Grain = Grain.Smooth,
+    /** The colour of the one thing that stands out. Null uses the accent, [POP_WALLPAPER] the wallpaper's own colour. */
+    val pop: Int? = null,
     /** Backdrop opacity, 0-1. */
     val opacity: Float = 1f,
     val shape: PanelShape = PanelShape.Squircle,
@@ -56,6 +73,23 @@ data class WidgetConfig(
     fun with(key: String, value: String): WidgetConfig = copy(options = options + (key to value))
 
     companion object {
-        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
+        /** Not a colour anyone can pick, since it is fully transparent. */
+        const val POP_WALLPAPER = 0
+        const val POP_RED = 0xFFFF3B2F.toInt()
+    }
+}
+
+/** Reads and writes saved configs. Ones from before [Grain] existed get the grain their font was standing in for. */
+object ConfigFormat : JsonTransformingSerializer<WidgetConfig>(WidgetConfig.serializer()) {
+    override fun transformDeserialize(element: JsonElement): JsonElement {
+        if (element !is JsonObject || "grain" in element) return element
+        fun str(k: String) = (element[k] as? JsonPrimitive)?.contentOrNull
+        return when (str("font")) {
+            "dot" -> JsonObject(element + ("grain" to JsonPrimitive("Dots")) + ("weight" to JsonPrimitive(0)) +
+                if (str("palette") == "Mono") mapOf("pop" to JsonPrimitive(WidgetConfig.POP_RED)) else emptyMap())
+            "pixel" -> JsonObject(element + ("grain" to JsonPrimitive("Pixels")) + ("weight" to JsonPrimitive(0)))
+            else -> element
+        }
     }
 }

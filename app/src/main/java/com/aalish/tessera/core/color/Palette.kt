@@ -1,6 +1,7 @@
 package com.aalish.tessera.core.color
 
 import com.aalish.tessera.core.model.Backdrop
+import com.aalish.tessera.core.model.Grain
 import com.aalish.tessera.core.model.PaletteStyle
 import com.aalish.tessera.core.model.WidgetConfig
 
@@ -19,8 +20,6 @@ class Palette(val seed: Int, val style: PaletteStyle) {
     val n2: Ramp
     /** Quieter accent for large tinted surfaces. */
     val deep: Ramp
-    /** Neighbouring hue for gradients, chosen to stay clear of murky olive. */
-    val glow: Ramp
 
     init {
         val s = seed.toOklch()
@@ -54,8 +53,6 @@ class Palette(val seed: Int, val style: PaletteStyle) {
             }
         }
         deep = Ramp(a1.hue, a1.chroma * 0.5)
-        val up = (a1.hue + 48) % 360
-        glow = Ramp(if (up in 62.0..165.0) (a1.hue - 48 + 360) % 360 else up, a1.chroma)
     }
 }
 
@@ -67,9 +64,8 @@ class WColors(
     val dark: Boolean,
     /** True when the wallpaper shows through and nothing opaque sits behind the content. */
     val clear: Boolean,
-    /** Backdrop fill (already includes opacity) and optional second stop for gradients. */
+    /** Backdrop fill (already includes opacity). */
     val bg: Int,
-    val bg2: Int?,
     val border: Int?,
     val text: Int,
     /** Secondary text, still readable at 11dp. */
@@ -92,12 +88,17 @@ class WColors(
     val onAccent3: Int,
     val soft3: Int,
     val onSoft3: Int,
+    /** The one thing on the widget that should catch the eye: today, the live end of a bar, one digit. Use it once. */
+    val pop: Int,
+    val onPop: Int,
     val good: Int,
     val warn: Int,
     val bad: Int,
     val palette: Palette,
 ) {
     companion object {
+        private fun shift(color: Int, tone: Double) = color.toOklch().let { toneColor(it.h, it.c, tone) }
+
         fun resolve(cfg: WidgetConfig, seed: Int, dark: Boolean, wallpaperIsLight: Boolean): WColors {
             val p = Palette(seed, cfg.palette)
             val see = cfg.backdrop == Backdrop.Clear || cfg.backdrop == Backdrop.Outline ||
@@ -123,7 +124,6 @@ class WColors(
             var accent3 = if (d) p.a3[80] else p.a3[44]
             var soft3 = if (d) p.a3[30] else p.a3[89]
             val bg: Int
-            var bg2: Int? = null
             var border: Int? = null
             when (cfg.backdrop) {
                 Backdrop.Solid -> bg = (if (d) p.n1[11] else p.n1[98]).alpha(o)
@@ -142,25 +142,6 @@ class WColors(
                     onSoft = if (d) p.a1[95] else p.a1[14]
                     soft2 = if (d) p.a2[36] else p.a2[82]
                     soft3 = if (d) p.a3[36] else p.a3[82]
-                }
-                Backdrop.Vivid, Backdrop.Gradient -> {
-                    // The accent becomes the canvas, so roles flip around it.
-                    val base = if (d) 78 else 46
-                    bg = p.a1[base].alpha(o)
-                    if (cfg.backdrop == Backdrop.Gradient) bg2 = p.glow[if (d) 76 else 48].alpha(o)
-                    text = if (d) p.a1[10] else p.a1[99]
-                    dim = if (d) p.a1[24] else p.a1[90]
-                    faint = if (d) p.a1[54] else p.a1[68]
-                    track = if (d) p.a1[67] else p.a1[57]
-                    tile = if (d) p.a1[84] else p.a1[53]
-                    accent = if (d) p.a1[16] else p.a1[96]
-                    onAccent = if (d) p.a1[90] else p.a1[30]
-                    soft = if (d) p.a1[66] else p.a1[60]
-                    onSoft = if (d) p.a1[8] else p.a1[99]
-                    accent2 = if (d) p.a2[22] else p.a2[92]
-                    soft2 = if (d) p.a2[68] else p.a2[58]
-                    accent3 = if (d) p.a3[24] else p.a3[90]
-                    soft3 = if (d) p.a3[68] else p.a3[58]
                 }
                 Backdrop.Glass -> {
                     bg = (if (d) p.n2[14] else p.n1[98]).alpha(o)
@@ -188,18 +169,32 @@ class WColors(
                 soft3 = accent3.alpha(0.26f)
                 onSoft = ink
             }
+            if (cfg.grain != Grain.Smooth && cfg.palette == PaletteStyle.Mono) {
+                // A lit cell is simply lit; greys are for what is off.
+                accent = text; onAccent = if (d) p.n1[8] else p.n1[98]
+                // Dots cover only part of the letter, so dim text needs more light to read the same.
+                if (!see && cfg.grain == Grain.Dots) dim = if (d) p.n1[82] else p.n1[32]
+                if (!see) { faint = if (d) p.n1[34] else p.n1[76]; track = if (d) p.n1[if (cfg.backdrop == Backdrop.Black) 19 else 24] else p.n1[87] }
+            }
+            val pop = when (val want = cfg.pop) {
+                null -> accent
+                WidgetConfig.POP_WALLPAPER -> seed.toOklch().let { toneColor(it.h, if (it.c < 0.012) it.c else it.c.coerceIn(0.16, 0.22), if (d) 66.0 else 50.0) }
+                // The picked colour itself, moved only as far as it takes to stand off the panel.
+                else -> want.tone().let { t -> if (d && t < 50) shift(want, 58.0) else if (!d && t > 62) shift(want, 54.0) else want }
+            }
             cfg.textColor?.let { t ->
                 text = t; dim = t.alpha(0.76f); faint = t.alpha(0.4f)
             }
             var fill = bg
-            cfg.backColor?.takeIf { cfg.backdrop != Backdrop.Clear && cfg.backdrop != Backdrop.Outline }?.let { fill = it.alpha(o); bg2 = null }
+            cfg.backColor?.takeIf { cfg.backdrop != Backdrop.Clear && cfg.backdrop != Backdrop.Outline }?.let { fill = it.alpha(o) }
             fun on(c: Int, r: Ramp) = if (c.tone() > 58) r[14] else r[98]
             return WColors(
-                dark = d, clear = see, bg = fill, bg2 = bg2, border = border,
+                dark = d, clear = see, bg = fill, border = border,
                 text = text, dim = dim, faint = faint, track = track, tile = tile,
                 accent = accent, onAccent = onAccent, soft = soft, onSoft = onSoft,
                 accent2 = accent2, onAccent2 = on(accent2, p.a2), soft2 = soft2, onSoft2 = if (see || cfg.backdrop == Backdrop.Glass) text else on(soft2, p.a2),
                 accent3 = accent3, onAccent3 = on(accent3, p.a3), soft3 = soft3, onSoft3 = if (see || cfg.backdrop == Backdrop.Glass) text else on(soft3, p.a3),
+                pop = pop, onPop = if (pop.tone() > 62) 0xFF0B0B0C.toInt() else 0xFFFFFFFF.toInt(),
                 good = toneColor(150.0, 0.13, if (d) 78.0 else 46.0),
                 warn = toneColor(72.0, 0.14, if (d) 80.0 else 52.0),
                 bad = toneColor(25.0, 0.17, if (d) 72.0 else 48.0),

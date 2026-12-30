@@ -3,8 +3,8 @@ package com.aalish.tessera.core.draw
 
 import com.aalish.tessera.R
 
-/** One static weight of a bundled font. */
-class FontFace(val weight: Int, val font: Int)
+/** One static weight of a bundled font. [cell] is the size of one dot or pixel in em, 0 for ordinary outlines. */
+class FontFace(val weight: Int, val font: Int, val cell: Float = 0f)
 
 /** A bundled font family. [tracking] is the letter spacing in em used at display sizes. */
 class FontFamilyDef(val id: String, val label: String, val tracking: Float, val faces: List<FontFace>)
@@ -71,14 +71,14 @@ val FONT_TABLE: List<FontFamilyDef> = listOf(
         FontFace(600, R.font.f_mono_600),
         FontFace(900, R.font.f_mono_900),
     )),
-    FontFamilyDef("dot", "Dot matrix", -0.05f, listOf(
-        FontFace(500, R.font.f_dot_500),
-        FontFace(700, R.font.f_dot_700),
-        FontFace(900, R.font.f_dot_900),
+    FontFamilyDef("dot", "Dot matrix", 0.0f, listOf(
+        FontFace(300, R.font.f_dot_300, 0.09f),
+        FontFace(600, R.font.f_dot_600, 0.09f),
+        FontFace(900, R.font.f_dot_900, 0.072f),
     )),
-    FontFamilyDef("pixel", "Pixel", -0.01f, listOf(
-        FontFace(400, R.font.f_pixel_400),
-        FontFace(700, R.font.f_pixel_700),
+    FontFamilyDef("pixel", "Pixel", 0.0f, listOf(
+        FontFace(400, R.font.f_pixel_400, 0.09f),
+        FontFace(700, R.font.f_pixel_700, 0.072f),
     )),
     FontFamilyDef("tech", "Tech", -0.02f, listOf(
         FontFace(300, R.font.f_tech_300),

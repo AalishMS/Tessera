@@ -18,7 +18,10 @@ object Fonts {
     private val faces = ConcurrentHashMap<Int, Typeface>()
 
     /** Families whose letterforms stay readable at 11-14dp; the others hand labels over to Flex. */
-    private val textFamilies = setOf("flex", "round", "swiss", "space", "mono", "tech", "soft", "condensed", SYSTEM)
+    private val textFamilies = setOf("flex", "round", "swiss", "space", "mono", "tech", "soft", "condensed", "dot", "pixel", SYSTEM)
+
+    /** Grid families have one weight for display text and one for labels; a face's own weights would mix dot sizes. */
+    fun gridWeight(family: FontFamilyDef, voice: Voice): Int = if (family.id == "pixel") (if (voice == Voice.Display) 700 else 400) else 600
 
     fun family(id: String): FontFamilyDef = byId[id] ?: FONT_TABLE.first()
     fun labelFamily(id: String): FontFamilyDef = if (id in textFamilies) family(id) else family("flex")

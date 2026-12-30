@@ -80,6 +80,7 @@ import com.aalish.tessera.core.data.Store
 import com.aalish.tessera.core.draw.Fonts
 import com.aalish.tessera.core.model.Backdrop
 import com.aalish.tessera.core.model.ColorSource
+import com.aalish.tessera.core.model.Grain
 import com.aalish.tessera.core.model.Looks
 import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.PaletteStyle
@@ -293,8 +294,16 @@ private fun StyleTab(cfg: WidgetConfig, state: Map<String, String>?, onChange: (
                 LookTile(n, l, cfg.wearing(l) == cfg, onWall = false) { onChange(cfg.wearing(l)) }
             }
         }
+        Heading("Drawn in")
+        Segments(Grain.entries.map { it to it.label }, cfg.grain) { onChange(cfg.drawnIn(it)) }
         footer()
     }
+}
+
+/** Changes the grain and, unless the lettering was chosen on purpose, the font that goes with it. */
+private fun WidgetConfig.drawnIn(g: Grain): WidgetConfig {
+    val own = mapOf(Grain.Smooth to "flex", Grain.Dots to "dot", Grain.Pixels to "pixel")
+    return if (font == own[grain]) copy(grain = g, font = own.getValue(g), weight = 0) else copy(grain = g)
 }
 
 @Composable
@@ -341,6 +350,9 @@ private fun ColorTab(cfg: WidgetConfig, onChange: (WidgetConfig) -> Unit) {
             }
         }
     }
+    Heading("Pop color")
+    Text("For the one thing that should stand out: today, a digit, the end of a bar.", Modifier.padding(bottom = 10.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    PopRow(cfg.pop) { onChange(cfg.copy(pop = it)) }
     Heading("Light or dark")
     Segments(ThemeMode.entries.map { it to it.label }, cfg.theme) { onChange(cfg.copy(theme = it)) }
     Heading("Text color")
@@ -352,6 +364,18 @@ private fun ColorTab(cfg: WidgetConfig, onChange: (WidgetConfig) -> Unit) {
 }
 
 val PRESETS = listOf("Blue" to 0xFF4F7CFF, "Teal" to 0xFF149C9C, "Green" to 0xFF3E9B4F, "Lime" to 0xFF9BB523, "Yellow" to 0xFFE3B21C, "Orange" to 0xFFE8752E, "Red" to 0xFFDD4B42, "Pink" to 0xFFE0588F, "Purple" to 0xFF9A5BE0, "Indigo" to 0xFF5B57D6, "Sand" to 0xFFB79A72, "Slate" to 0xFF6B7A90, "Gray" to 0xFF808080).map { it.first to it.second.toInt() }
+
+private val POPS = listOf("Red" to WidgetConfig.POP_RED, "Orange" to 0xFFFF7A1A.toInt(), "Yellow" to 0xFFFFC91F.toInt(), "Green" to 0xFF35C75A.toInt(), "Mint" to 0xFF2FD3B5.toInt(), "Blue" to 0xFF3D8BFF.toInt(), "Purple" to 0xFF9B6BFF.toInt(), "Pink" to 0xFFFF5C9D.toInt())
+
+@Composable
+private fun PopRow(value: Int?, onChange: (Int?) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.bleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Chip("None", value == null) { onChange(null) }
+        Chip("Wallpaper", value == WidgetConfig.POP_WALLPAPER) { onChange(WidgetConfig.POP_WALLPAPER) }
+        POPS.forEach { (n, v) -> Box(Modifier.clip(CircleShape).background(c.outlineVariant).padding(1.dp)) { Swatch(listOf(Color(v)), value == v, n, 38.dp) { onChange(v) } } }
+    }
+}
 
 /** "Auto" plus fixed overrides. Also used for per-widget tint options. */
 @Composable
@@ -369,7 +393,7 @@ fun TintRow(value: Int?, onChange: (Int?) -> Unit) {
 private fun BackgroundTab(cfg: WidgetConfig, onChange: (WidgetConfig) -> Unit) {
     val c = MaterialTheme.colorScheme
     Heading("Material")
-    Backdrop.entries.chunked(4).forEach { row ->
+    Backdrop.entries.chunked(3).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
             row.forEach { b ->
                 val on = cfg.backdrop == b

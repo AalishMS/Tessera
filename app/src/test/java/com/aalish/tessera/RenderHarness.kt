@@ -33,7 +33,7 @@ import java.time.ZonedDateTime
  *   render.only=clock_analog,date   widgets to draw (default all)
  *   render.mode=styles|looks|sizes  every style / every backdrop / a size sweep (default styles)
  *   render.sizes=2x2,4x2            launcher cells for the columns
- *   render.opts=style=dots;font=dot;backdrop=Clear;key=value   overrides applied to every config
+ *   render.opts=look=Dots;style=ring;backdrop=Clear;key=value   overrides applied to every config
  *   render.out=<dir>                output folder
  */
 @RunWith(RobolectricTestRunner::class)
@@ -48,25 +48,7 @@ class RenderHarness {
     private fun cells(c: Int, r: Int) = (c * 89f - 8) to (r * 102f - 8)
     private fun specs(): List<WidgetSpec> = prop("only")?.split(',')?.map { id -> Registry.find(id.trim()) ?: error("No widget '$id'. Known: ${Registry.all.map { it.id }}") } ?: Registry.all
 
-    private fun WidgetConfig.overridden(): WidgetConfig {
-        var x = this
-        prop("opts")?.split(';')?.forEach { kv ->
-            val (k, v) = kv.split('=', limit = 2)
-            x = when (k) {
-                "style" -> x.copy(style = v)
-                "font" -> x.copy(font = v)
-                "weight" -> x.copy(weight = v.toInt())
-                "backdrop" -> x.copy(backdrop = Backdrop.valueOf(v))
-                "opacity" -> x.copy(opacity = v.toFloat())
-                "palette" -> x.copy(palette = com.aalish.tessera.core.model.PaletteStyle.valueOf(v))
-                "shape" -> x.copy(shape = com.aalish.tessera.core.model.PanelShape.valueOf(v))
-                "corner" -> x.copy(corner = v.toFloat())
-                "scale" -> x.copy(scale = v.toFloat())
-                else -> x.with(k, v)
-            }
-        }
-        return x
-    }
+    private fun WidgetConfig.overridden() = overridden(prop("opts"))
 
     private fun wallpaper(cv: Canvas, w: Float, h: Float, light: Boolean) {
         val p = Paint()
@@ -79,7 +61,7 @@ class RenderHarness {
     private class Tile(val cfg: WidgetConfig, val w: Float, val h: Float, val dark: Boolean, val label: String)
 
     private fun sheet(name: String, rows: List<List<Tile>>, lightWall: (Tile) -> Boolean) {
-        val k = 1.6f
+        val k = 2f
         val gap = 18f
         val top = 20f
         val width = rows.maxOf { r -> r.sumOf { (it.w + gap).toDouble() } }.toFloat() + gap
@@ -100,9 +82,10 @@ class RenderHarness {
                 }
                 lp.color = if (light) 0xCC000000.toInt() else 0xCCFFFFFF.toInt()
                 cv.drawText(t.label, x, y + 9, lp)
-                val n = cv.save(); cv.translate(x, y + top - 5)
+                // At the sheet's own density, so grid fonts snap to real pixels as they do on a phone.
+                val n = cv.save(); cv.translate(x, y + top - 5); cv.scale(1 / k, 1 / k)
                 val seed = if (light) 0xFFB4532A.toInt() else 0xFF5B74E8.toInt()
-                FaceRenderer.draw(ctx, cv, t.w, t.h, 1f, t.cfg, data, emptyMap(), Ambient(seed, t.dark, light))
+                FaceRenderer.draw(ctx, cv, t.w * k, t.h * k, k, t.cfg, data, emptyMap(), Ambient(seed, t.dark, light))
                 cv.restoreToCount(n)
                 x += t.w + gap
             }

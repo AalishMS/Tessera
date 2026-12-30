@@ -8,8 +8,10 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 object Shapes {
     /** Builds the outline of a panel. [corner] only matters for rounded, squircle and ticket. */
@@ -71,6 +73,29 @@ object Shapes {
         p.close()
         return p
     }
+
+    /** Rectangle whose corners climb in square steps of [cell], the way a rounded corner is drawn in pixel art. */
+    fun stepped(r: RectF, radius: Float, cell: Float): Path {
+        val n = (min(radius, min(r.width(), r.height()) / 2) / cell).roundToInt()
+        if (n < 1) return Path().apply { addRect(r, Path.Direction.CW) }
+        // How far each row of the corner starts from the edge, top row first.
+        val inset = IntArray(n) { j -> val y = n - j - 0.5f; (n - sqrt((n * n - y * y).toDouble())).roundToInt() }
+        if (n == 1) inset[0] = 1
+        val p = Path()
+        p.moveTo(r.left + inset[0] * cell, r.top)
+        p.lineTo(r.right - inset[0] * cell, r.top)
+        for (j in 0 until n) { p.lineTo(r.right - inset[j] * cell, r.top + (j + 1) * cell); p.lineTo(r.right - (if (j + 1 < n) inset[j + 1] else 0) * cell, r.top + (j + 1) * cell) }
+        for (j in n - 1 downTo 0) { p.lineTo(r.right - (if (j + 1 < n) inset[j + 1] else 0) * cell, r.bottom - (j + 1) * cell); p.lineTo(r.right - inset[j] * cell, r.bottom - (j + 1) * cell) }
+        p.lineTo(r.right - inset[0] * cell, r.bottom)
+        p.lineTo(r.left + inset[0] * cell, r.bottom)
+        for (j in 0 until n) { p.lineTo(r.left + inset[j] * cell, r.bottom - (j + 1) * cell); p.lineTo(r.left + (if (j + 1 < n) inset[j + 1] else 0) * cell, r.bottom - (j + 1) * cell) }
+        for (j in n - 1 downTo 0) { p.lineTo(r.left + (if (j + 1 < n) inset[j + 1] else 0) * cell, r.top + (j + 1) * cell); p.lineTo(r.left + inset[j] * cell, r.top + (j + 1) * cell) }
+        p.close()
+        return p
+    }
+
+    /** A circle in square steps of [cell]. */
+    fun disc(x: Float, y: Float, radius: Float, cell: Float): Path = stepped(RectF(x - radius, y - radius, x + radius, y + radius), radius, cell)
 
     /** Wavy circle fitted inside [r]: [lobes] bumps with relative depth [depth]. */
     fun polar(r: RectF, lobes: Int, depth: Float, rotate: Float = 0f): Path {

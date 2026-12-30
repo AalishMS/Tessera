@@ -4,7 +4,6 @@ import android.graphics.Path
 import android.graphics.RectF
 import com.aalish.tessera.core.draw.Align
 import com.aalish.tessera.core.draw.Scene
-import com.aalish.tessera.core.draw.Shapes
 import com.aalish.tessera.core.draw.Voice
 import com.aalish.tessera.core.model.Action
 import com.aalish.tessera.core.model.Backdrop
@@ -27,7 +26,7 @@ internal val Scene.bare: Boolean get() = cfg.backdrop == Backdrop.Clear
 internal fun Scene.whole(action: Action) = tap(RectF(0f, 0f, w, h), action, cfg.corner)
 
 /** Outline of the user's panel, for colour blocks that must follow its curve. */
-internal fun Scene.panelPath(): Path = Shapes.panel(RectF(0f, 0f, w, h), cfg.shape, cfg.corner)
+internal fun Scene.panelPath(): Path = panelOutline()
 
 /** Shapes that are drawn inside a square, whatever the widget's proportions. */
 internal val Scene.roundShape: Boolean get() = cfg.shape == PanelShape.Circle || cfg.shape == PanelShape.Cookie || cfg.shape == PanelShape.Clover || cfg.shape == PanelShape.Flower
