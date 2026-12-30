@@ -214,6 +214,7 @@ class Scene(
                 out[i++] = crisp(x) + px; out[i++] = crisp(y) + py
             }
             marks(out, i, k, color)
+            return
         }
         val n = ringMarks(r, width)
         val step = 360f / n

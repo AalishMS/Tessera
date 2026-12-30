@@ -373,6 +373,7 @@ private fun PopRow(value: Int?, onChange: (Int?) -> Unit) {
     Row(Modifier.bleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Chip("None", value == null) { onChange(null) }
         Chip("Wallpaper", value == WidgetConfig.POP_WALLPAPER) { onChange(WidgetConfig.POP_WALLPAPER) }
+        Chip("Contrast", value == WidgetConfig.POP_CONTRAST) { onChange(WidgetConfig.POP_CONTRAST) }
         POPS.forEach { (n, v) -> Box(Modifier.clip(CircleShape).background(c.outlineVariant).padding(1.dp)) { Swatch(listOf(Color(v)), value == v, n, 38.dp) { onChange(v) } } }
     }
 }

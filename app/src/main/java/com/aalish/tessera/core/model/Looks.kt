@@ -11,7 +11,7 @@ object Looks {
         Look("Clean", base),
         Look("Dots", base.copy(grain = Grain.Dots, backdrop = Backdrop.Black, palette = PaletteStyle.Mono, font = "dot", pop = WidgetConfig.POP_RED)),
         Look("Dots, light", base.copy(grain = Grain.Dots, theme = ThemeMode.Light, palette = PaletteStyle.Mono, font = "dot", pop = WidgetConfig.POP_RED)),
-        Look("Pixel", base.copy(grain = Grain.Pixels, backdrop = Backdrop.Tonal, font = "pixel", corner = 16f)),
+        Look("Pixel", base.copy(grain = Grain.Pixels, backdrop = Backdrop.Tonal, font = "pixel", corner = 16f, pop = WidgetConfig.POP_CONTRAST)),
         Look("Pixel, dark", base.copy(grain = Grain.Pixels, backdrop = Backdrop.Black, palette = PaletteStyle.Mono, font = "pixel", corner = 16f, pop = WidgetConfig.POP_WALLPAPER)),
         Look("Tonal", base.copy(backdrop = Backdrop.Tonal)),
         Look("Glass", base.copy(backdrop = Backdrop.Glass, opacity = 0.32f)),

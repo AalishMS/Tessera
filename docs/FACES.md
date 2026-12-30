@@ -51,7 +51,7 @@ Say what you mean and let the look draw it (`core/draw/Grain.kt`):
 ### One thing pops
 
 `c.pop` is the single loud colour, the way a red dot or a red "1" works on Nothing and OnePlus phones. In the Dots look all
-else is black, white and grey. Give it to exactly one thing per widget, the thing that is true right now: today, the current
+else is black, white and grey; the Pixel look pops the opposite of the wallpaper's hue, such as yellow on navy. Give it to exactly one thing per widget, the thing that is true right now: today, the current
 hour, the last lit mark, the second hand, the unread count. Never a whole ring, a whole word in a sentence, or decoration.
 `text`, `textMid` and `clock` take `pop = { str, i -> ... }` to colour single characters. In the other looks `c.pop` equals
 `c.accent` unless the user picked one, so use it freely.

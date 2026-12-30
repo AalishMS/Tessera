@@ -179,6 +179,8 @@ class WColors(
             val pop = when (val want = cfg.pop) {
                 null -> accent
                 WidgetConfig.POP_WALLPAPER -> seed.toOklch().let { toneColor(it.h, if (it.c < 0.012) it.c else it.c.coerceIn(0.16, 0.22), if (d) 66.0 else 50.0) }
+                // Across the colour wheel: yellow on navy, blue on peach. Without a colour to oppose, a warm red.
+                WidgetConfig.POP_CONTRAST -> seed.toOklch().let { toneColor(if (it.c < 0.012) 28.0 else (it.h + 180) % 360, 0.18, if (d) 80.0 else 50.0) }
                 // The picked colour itself, moved only as far as it takes to stand off the panel.
                 else -> want.tone().let { t -> if (d && t < 50) shift(want, 58.0) else if (!d && t > 62) shift(want, 54.0) else want }
             }

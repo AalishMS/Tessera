@@ -46,7 +46,7 @@ data class WidgetConfig(
     val theme: ThemeMode = ThemeMode.Auto,
     val backdrop: Backdrop = Backdrop.Solid,
     val grain: Grain = Grain.Smooth,
-    /** The colour of the one thing that stands out. Null uses the accent, [POP_WALLPAPER] the wallpaper's own colour. */
+    /** The colour of the one thing that stands out. Null uses the accent, [POP_WALLPAPER] the wallpaper's own colour, [POP_CONTRAST] its opposite. */
     val pop: Int? = null,
     /** Backdrop opacity, 0-1. */
     val opacity: Float = 1f,
@@ -76,6 +76,7 @@ data class WidgetConfig(
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
         /** Not a colour anyone can pick, since it is fully transparent. */
         const val POP_WALLPAPER = 0
+        const val POP_CONTRAST = 1
         const val POP_RED = 0xFFFF3B2F.toInt()
     }
 }

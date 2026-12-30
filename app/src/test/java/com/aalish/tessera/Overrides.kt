@@ -25,7 +25,7 @@ fun WidgetConfig.overridden(opts: String?): WidgetConfig {
             "opacity" -> x.copy(opacity = v.toFloat())
             "palette" -> x.copy(palette = PaletteStyle.valueOf(v))
             "grain" -> x.copy(grain = Grain.valueOf(v))
-            "pop" -> x.copy(pop = if (v == "wallpaper") WidgetConfig.POP_WALLPAPER else (0xFF shl 24) or v.toInt(16))
+            "pop" -> x.copy(pop = if (v == "wallpaper") WidgetConfig.POP_WALLPAPER else if (v == "contrast") WidgetConfig.POP_CONTRAST else (0xFF shl 24) or v.toInt(16))
             "theme" -> x.copy(theme = ThemeMode.valueOf(v))
             "shape" -> x.copy(shape = PanelShape.valueOf(v))
             "corner" -> x.copy(corner = v.toFloat())
