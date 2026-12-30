@@ -6,6 +6,7 @@ import com.aalish.tessera.core.color.tone
 import com.aalish.tessera.core.draw.Align
 import com.aalish.tessera.core.draw.MARK
 import com.aalish.tessera.core.draw.Scene
+import com.aalish.tessera.core.draw.Shapes
 import com.aalish.tessera.core.draw.Voice
 import com.aalish.tessera.core.model.Action
 import com.aalish.tessera.core.model.Category
@@ -35,6 +36,8 @@ private class City(val zone: ZoneId, val name: String, val at: ZonedDateTime, va
         return (if (offsetMin > 0) "+" else "\u2212") + part + " h"
     }
     val note: String get() = when (dayShift) { 1 -> "Tomorrow, $offset"; -1 -> "Yesterday, $offset"; else -> offset }
+    /** The note, or only the offset when the day before it does not fit. */
+    fun noteIn(room: Float, width: (String) -> Float) = if (width(note) <= room) note else offset
     /** The name, or its initials ("NY") when several words cannot fit in [room]. */
     fun label(room: Float, width: (String) -> Float): String =
         if (width(name) <= room || !name.contains(' ')) name else name.split(' ').mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("")
@@ -61,7 +64,7 @@ val clockWorldSpec = WidgetSpec(
     whole(Action.Alarms)
     when {
         cities.isEmpty() -> { icon("public", cx, cy - 8, min(30f, s * 0.36f), c.accent); if (h > 90 && w > 100) text("Pick a city", cx, cy + 26, 13f, c.dim, Align.Center); tap(RectF(0f, 0f, w, h), Action.Edit, cfg.corner) }
-        w < 100 || h < 60 || (h < 112 && w < 160) -> single(cities[0], near)
+        w < 100 || h < 60 || (h < 112 && w < 160) -> single(cities[0], cities[0])
         h < 112 && !(grainy && style == "band" && w >= 240 && h >= 84) -> columns(cities, near)
         style == "dials" -> dials(cities, near)
         style == "band" -> if (grainy) hours(cities) else daylight(cities)
@@ -167,11 +170,11 @@ private fun Scene.rows(cities: List<City>, near: City?) {
         val ns = 15f * k
         val qs = 12f * min(k, 1.2f)
         val nameW = min(max(measure(city.name, ns, 600), if (two) measure(city.note, qs) else 0f), (x + cw - tx) * 0.62f)
-        val ts = min(fitClock(p, x + cw - tx - nameW - 10, rowH * 0.36f, 600), 30f * k)
+        val ts = min(fitClock(p, x + cw - tx - nameW - 10, rowH * 0.42f, 600), 34f * k)
         val room = x + cw - tx - clockWidth(p, ts, 600) - 8
         if (two) {
             text(city.name, tx, mid - 2.5f * k, ns, c.text, weight = 600, maxW = room)
-            text(city.note, tx, mid + 13f * k, qs, c.dim, maxW = room)
+            text(city.noteIn(room) { measure(it, qs) }, tx, mid + 13f * k, qs, c.dim, maxW = room)
         } else textMid(city.name, tx, mid, 14.5f, c.text, weight = 600, maxW = room)
         cityClock(city, near, x + cw, mid + digitH(ts, 600) / 2, ts, Align.End)
     }
@@ -200,7 +203,8 @@ private fun Scene.dial(city: City, near: City?, x: Float, y: Float, r: Float) {
         return
     }
     val (plate, hands) = dialColors(city)
-    circle(x, y, r, plate)
+    // Finer steps than a panel corner, or a small dial turns into a cog.
+    if (blocky) path(Shapes.disc(x, y, r, crisp((r * 0.07f).coerceIn(1.4f, 4f))), plate) else circle(x, y, r, plate)
     for (q in 0 until 4) { val (px, py) = polar(x, y, r * 0.84f, q * 90f); marks(floatArrayOf(px, py), 2, max(r * 0.07f, 2.2f), hands) }
     analog(x, y, r, zone = city.zone,
         minute = {
@@ -225,7 +229,7 @@ private fun Scene.dials(cities: List<City>, near: City?) {
             val tx = a.left + r * 2 + 13
             if (rowH >= 44) {
                 text(city.name, tx, mid - 2.5f, 15f, c.text, weight = 600, maxW = a.right - tx)
-                text(city.note, tx, mid + 13f, 12f, c.dim, maxW = a.right - tx)
+                text(city.noteIn(a.right - tx) { measure(it, 12f) }, tx, mid + 13f, 12f, c.dim, maxW = a.right - tx)
             } else textMid(city.name, tx, mid, 14f, c.text, weight = 600, maxW = a.right - tx)
         }
         return
@@ -249,8 +253,8 @@ private fun Scene.dials(cities: List<City>, near: City?) {
         val x = a.left + (a.width() - inRow * cw) / 2 + cw * (i % cols + 0.5f)
         val top = a.top + chh * (i / cols) + (chh - dia - labelH) / 2
         dial(city, near, x, top + dia / 2, dia / 2)
-        val name = city.label(cw - 4) { measure(it, 11.5f, 600) }
-        text(name, x, top + dia + 16f, min(13f, fit(name, cw - 4, 1e6f, 600, Voice.Label)).coerceAtLeast(11f), c.text, Align.Center, 600, maxW = cw - 4)
+        val name = city.label(cw - 10) { measure(it, 11.5f, 600) }
+        text(name, x, top + dia + 16f, min(13f, fit(name, cw - 10, 1e6f, 600, Voice.Label)).coerceAtLeast(11f), c.text, Align.Center, 600, maxW = cw - 4)
         val off = if (city.offsetMin == 0 && measure(city.offset, 11.5f) > cw - 4) "Same" else city.offset
         if (labelH > 30) text(off, x, top + dia + 31f, 11.5f, c.dim, Align.Center, maxW = cw - 4)
     }
@@ -316,7 +320,7 @@ private fun Scene.daylight(cities: List<City>) {
 private fun Scene.hours(cities: List<City>) {
     val a = area
     val p = hourPattern("HH:mm", "h:mm")
-    val stacked = a.width() < 230
+    val stacked = a.width() < 260 && h >= 112
     val inline = !stacked && h < 112
     val rowMin = if (stacked) 40f else if (inline) 22f else 36f
     val n = min(cities.size, max(1, (a.height() / rowMin).toInt()))
@@ -327,8 +331,10 @@ private fun Scene.hours(cities: List<City>) {
     val labelW = if (stacked) 0f else (if (inline) names else max(names, timeW)) + 14
     val tailW = if (inline) timeW + 12 else 0f
     val cell = floor((a.width() - labelW - tailW) / 24 * u) / u
-    val x0 = a.right - tailW - cell * 24
-    val rowH = min(a.height() / n, cell * 3 + if (stacked) 34f else 22f)
+    // Whatever the whole cells leave over goes to the right of the block, so its left edge meets the names above it.
+    val x0 = if (stacked) a.left else a.right - tailW - cell * 24
+    val right = if (stacked) x0 + cell * 24 - cell * (1 - MARK) / 2 else a.right
+    val rowH = min(a.height() / n, cell * 3 + if (stacked) 46f else 26f)
     val top = a.top + (a.height() - rowH * n) / 2
     val head = if (stacked) 18f else 0f
     // Rows of a block sit on the pitch of its columns.
@@ -340,9 +346,9 @@ private fun Scene.hours(cities: List<City>) {
         when {
             stacked -> {
                 val base = y0 - 7
-                val room = a.width() - timeW - 8
+                val room = right - a.left - timeW - 8
                 text(city.label(room) { measure(it, 13f, 600) }, a.left, base, 13f, c.text, weight = 600, maxW = room)
-                clock("HH:mm", "h:mm", a.right, base, ts, c.dim, Align.End, 500, Voice.Label, city.zone)
+                clock("HH:mm", "h:mm", right, base, ts, c.dim, Align.End, 500, Voice.Label, city.zone)
             }
             inline -> {
                 textMid(city.name, a.left, mid, 12.5f, c.text, weight = 600, maxW = names)

@@ -60,7 +60,7 @@ private fun Scene.flap(r: RectF, label: String, weight: Int = 700, fill: Float =
     card.op(cut, Path.Op.DIFFERENCE)
     // Small flaps hold labels, which decorative display fonts cannot carry.
     val voice = if (r.height() * fill < 20f) Voice.Label else Voice.Display
-    val size = fit(label.replace(' ', '0').map { if (it.isDigit()) '0' else it }.joinToString(""), r.width() * 0.8f, r.height() * fill, weight, voice)
+    val size = fit(label.replace(' ', '0').map { if (it.isDigit()) '0' else it }.joinToString(""), r.width() * if (r.height() < 56) 0.72f else 0.8f, r.height() * fill, weight, voice)
     clipped(card) {
         rect(RectF(r.left, r.top, r.right, mid), c.tile)
         // The lower flap catches a little more light, which is what makes the card read as two pieces.
@@ -68,7 +68,7 @@ private fun Scene.flap(r: RectF, label: String, weight: Int = 700, fill: Float =
         if (cutText) textMid(label.trim(), r.centerX(), mid, size, color, Align.Center, weight, voice)
         // AM or PM sits in the corner unless tall digits in a small card would run into it.
         val clash = tag != null && r.centerX() - measure(label.trim(), size, weight, voice) / 2 < r.left + rad * 0.7f + measure(tag, 11f, 600) + 3 &&
-            mid - digitH(size, weight, voice) / 2 < r.top + rad * 0.5f + 14f
+            mid - digitH(size, weight, voice) / 2 < r.top + rad * 0.5f + 21f
         if (tag != null && r.height() >= 70 && !clash) text(tag, r.left + rad * 0.7f, r.top + rad * 0.5f + 11f, 11f, c.dim, weight = 600)
     }
     if (!cutText) textMid(label.trim(), r.centerX(), mid, size, color, Align.Center, weight, voice)
@@ -76,8 +76,8 @@ private fun Scene.flap(r: RectF, label: String, weight: Int = 700, fill: Float =
 
 /** The flap in pixels: the halves move apart by the width of the seam, so no row of the digits is lost to it. */
 private fun Scene.blockFlap(r: RectF, label: String, weight: Int, fill: Float, tag: String?, color: Int) {
-    val voice = if (r.height() * fill < 20f) Voice.Label else Voice.Display
-    val size = fit(label.replace(' ', '0').map { if (it.isDigit()) '0' else it }.joinToString(""), r.width() * 0.84f, r.height() * fill, weight, voice)
+    val voice = if (r.height() * fill < 20f && !label.trim().all { it.isDigit() }) Voice.Label else Voice.Display
+    val size = fit(label.replace(' ', '0').map { if (it.isDigit()) '0' else it }.joinToString(""), r.width() * if (r.height() < 56) 0.76f else 0.84f, r.height() * fill, weight, voice)
     val seam = crisp((textCell(size, weight, voice) * 0.5f).coerceIn(1f, 4f))
     val mid = crisp(r.centerY())
     val step = min(block, r.height() / 12)
@@ -210,9 +210,21 @@ private fun Scene.dotBoard(hh: String, mm: String) {
         tap(RectF(0f, cy + (mh + 1 - b.rows / 2f) * p, w, h), Action.CalendarAt(nowMs))
         return
     }
-    // Narrow: weekday and date take a line each.
     val text = format("d MMM")
     val date = cellText(text) ?: num
+    if (a.height() > a.width() * 1.45f) {
+        // Tall: big hours over big minutes, and the date under them.
+        val p = discPitch(a, max(date.cols + 2, 25), 18 * 2 + 1 + row + 1)
+        val b = Board((a.width() / p).toInt(), (a.height() / p).toInt().let { it - (it - row) % 2 })
+        val mh = (b.rows - row - 2) / 2
+        b.module(0, 0, b.cols, mh, h1.grown(2), this)
+        b.module(0, mh + 1, b.cols, mh, m1.grown(2), this)
+        b.module(0, mh * 2 + 2, b.cols, row, date, this) { it < text.length && text[it].isDigit() }
+        b.show(this, cx, cy, p)
+        tap(RectF(0f, cy + (mh * 2 + 2 - b.rows / 2f) * p, w, h), Action.CalendarAt(nowMs))
+        return
+    }
+    // Narrow: weekday and date take a line each.
     val p = discPitch(a, max(date.cols + 2, 27), 10 + 2 * (row + 1))
     val b = Board((a.width() / p).toInt().let { it - (it - 1) % 2 }, (a.height() / p).toInt())
     val mw = (b.cols - 1) / 2

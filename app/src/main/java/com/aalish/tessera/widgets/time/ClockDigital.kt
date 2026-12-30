@@ -19,6 +19,7 @@ import com.aalish.tessera.core.model.WidgetSpec
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 private const val H24 = "HH"
 private const val H12 = "hh"
@@ -66,7 +67,8 @@ private fun Scene.popOn(colon: Boolean): Pop = when (cfg.opt("accent_on", "auto"
         colon -> Pop.Colon
         // The system font ticks by itself in one colour, so nothing beside it may depend on the minute.
         style != "board" && (!grainy || cfg.font == Fonts.SYSTEM) -> Pop.Minutes
-        format(hourPattern(H24, H12) + "mm").contains('1') -> Pop.Ones
+        // "11" would turn a whole number red, and at 11:11 the whole clock.
+        listOf(format(hourPattern(H24, H12)), format("mm")).let { p -> p.any { '1' in it } && "11" !in p } -> Pop.Ones
         else -> Pop.Colon
     }
 }
@@ -107,8 +109,12 @@ private fun Scene.stacked(x: Float, top: Float, size: Float, align: Align, wH: I
     part(true, x, top + dh, size, align, wH, on)
     part(false, x, top + dh * (2 + gap), size, align, wM, on)
     if (on != Pop.Colon) return
-    val tw = clockWidth("mm", size, wM)
-    lyingColon(when (align) { Align.Start -> x + tw / 2; Align.Center -> x; Align.End -> x - tw / 2 }, top + dh * (1 + gap / 2), dh, textCell(size, wH))
+    // Centred on the digits that are there, not on the widest ones, and between two cells so its dots lie on the grid.
+    val cell = textCell(size, wH)
+    val tw = if (cfg.font == Fonts.SYSTEM) clockWidth("mm", size, wM)
+    else max(measure(format(hourPattern(H24, H12)), size, wH, Voice.Display), measure(format("mm"), size, wM, Voice.Display))
+    val half = if (cell > 0) (tw / 2 / cell).roundToInt() * cell else tw / 2
+    lyingColon(when (align) { Align.Start -> x + half; Align.Center -> x; Align.End -> x - half }, top + dh * (1 + gap / 2), dh, textCell(size, wH))
 }
 
 // ---- shared pieces -------------------------------------------------------------------------------------------------
@@ -117,12 +123,18 @@ private fun Scene.stacked(x: Float, top: Float, size: Float, align: Align, wH: I
 private fun Scene.mini() {
     val a = area
     val wt = when (style) { "line" -> 500; "duo" -> 900; else -> 700 }
-    if (aspect > 1.5f) {
+    val across = aspect > if (style == "stack") 1.5f else 1.15f
+    if (style == "duo" && grainy) { duoCells(a, !across); return }
+    if (across) {
+        if (style == "duo") {
+            val p = pairFit(a.width(), a.height() * 0.8f, 900, 300)
+            pairDraw(p, cx - p.width / 2, cy, 900, 300)
+            return
+        }
         val size = fitClock(hourPattern(T24, T12), a.width(), a.height() * 0.8f, wt)
         time(cx, cy + digitH(size, wt) / 2, size, Align.Center, wt)
         return
     }
-    if (style == "duo" && grainy) { duoCells(a, true); return }
     val gap = lead(wt, 0.22f)
     val size = fitClock(H24, a.width(), a.height() / (2 + gap), wt)
     stacked(cx, cy - digitH(size, wt) * (2 + gap) / 2, size, Align.Center, wt, if (style == "duo") 300 else wt, popOn(false), gap)
@@ -370,7 +382,7 @@ private fun Scene.board(date: Boolean) {
     var best: Plan? = null
     var bestScore = 0f
     for (k in 1..6) for (shape in LINE..BESIDE) for (dated in listOf(false, true)) {
-        if (k == 5 || (dated && !date) || (shape == BESIDE && !dated)) continue
+        if (k == 5 || (dated && (!date || k == 1)) || (shape == BESIDE && !dated)) continue
         val m = if (k == 1) 2 else 3
         val under = if (dated && shape != BESIDE) LIGHT_ROWS + k + 2 else 0
         val cols = when (shape) { STACK -> max(w2 * k, if (dated) dateWide - 2 else 0); BESIDE -> w5 * k + 4 + dateWide; else -> w5 * k } + m * 2
@@ -428,13 +440,13 @@ private fun Scene.board(date: Boolean) {
         put(format("mm"), left, end, true, k == 1)
         // With a date to sit by, the lone dot goes there instead.
         if (on == Pop.Colon && !dated) {
-            val c0 = left + w2 * k / 2
+            val c0 = left + (if (k == 1) w2 else listOf(hourPattern(H24, H12), "mm").maxOf { cellText(format(it), heavy)!!.cols * k }) / 2
             b.fill(c0 - k - k / 2, base + 1, k, k, c.pop)
             b.fill(c0 + k - k / 2, base + 1, k, k, c.pop)
         }
     } else format(hourPattern(T24, T12)).let { put(it, if (k == 1 && shape == LINE) (b.cols - cellText(it, heavy)!!.cols + 1) / 2 else left, base, false) }
     if (dated) {
-        val room = when (shape) { BESIDE -> dateWide + 2; else -> b.cols - left - 3 }
+        val room = when (shape) { BESIDE -> dateWide + 2; else -> b.cols - left * 2 + 1 }
         val day = listOf("EEEE d MMMM", "EEEE d MMM", "EEE d MMMM", "EEE d MMM", "EEE d", "EEE", "d.M").firstNotNullOfOrNull { pt -> cellText(format(pt))?.takeIf { it.cols <= room } }
         if (day != null) {
             val dx = if (shape == BESIDE) b.cols - left - day.cols else if (shape == STACK && k == 1) left + (w2 * k - day.cols) / 2 else left

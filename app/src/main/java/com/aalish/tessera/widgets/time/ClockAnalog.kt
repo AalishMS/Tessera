@@ -5,7 +5,6 @@ import android.graphics.RectF
 import com.aalish.tessera.core.draw.Align
 import com.aalish.tessera.core.draw.Scene
 import com.aalish.tessera.core.draw.Voice
-import com.aalish.tessera.core.draw.gridded
 import com.aalish.tessera.core.model.Action
 import com.aalish.tessera.core.model.Category
 import com.aalish.tessera.core.model.OptionSpec
@@ -15,6 +14,7 @@ import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.StyleSpec
 import com.aalish.tessera.core.model.WidgetSpec
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -86,7 +86,7 @@ val clockAnalogSpec = WidgetSpec(
             val p = if (clockWidth("EEEE d MMMM", ds, 500, Voice.Label) <= maxW) "EEEE d MMMM" else "EEE d MMM"
             clock(p, p, left, top + dh + ds * 0.9f + cap, clockSize(p, maxW, ds, 500, Voice.Label), c.dim, al, 500, Voice.Label)
         } else {
-            val big = (room * 0.22f).coerceIn(19f, 44f)
+            val big = (room * if (side && h < 112) 0.3f else 0.22f).coerceIn(19f, 44f)
             val v = if (big >= 26f) Voice.Display else Voice.Label
             val s1 = clockSize("EEEE", maxW, big, 600, v)
             val s2 = clockSize("d MMMM", maxW, (room * 0.09f).coerceIn(13f, 20f), 500, Voice.Label)
@@ -126,6 +126,20 @@ private fun Scene.tick(x: Float, y: Float, deg: Float, r0: Float, r1: Float, wid
     val (ax, ay) = polar(x, y, r0, deg)
     val (bx, by) = polar(x, y, r1, deg)
     line(ax, ay, bx, by, width, color, false)
+}
+
+/**
+ * An hour bar in pixels: three blocks of two cells. The slanted ones step one cell across for two along, which is the
+ * even staircase pixel art uses, where a rasterised bar at 30° comes out ragged.
+ */
+private fun Scene.blockTick(x: Float, y: Float, hour: Int, out: Float, cell: Float, color: Int) {
+    val (px, py) = polar(0f, 0f, out - cell, hour * 30f)
+    val cx = (px / cell).roundToInt()
+    val cy = (py / cell).roundToInt()
+    val upright = abs(cy) > abs(cx)
+    val sx = if (cx == 0) 0 else (if (upright) 1 else 2) * if (cx > 0) 1 else -1
+    val sy = if (cy == 0) 0 else (if (upright) 2 else 1) * if (cy > 0) 1 else -1
+    marks(FloatArray(6) { if (it % 2 == 0) x + (cx - sx * (it / 2)) * cell else y + (cy - sy * (it / 2)) * cell }, 6, cell * 2, color)
 }
 
 /** The pivot. A turning square reads as a pixel; a turning stepped disc would read as a cog. */
@@ -173,7 +187,7 @@ private fun Scene.dots(x: Float, y: Float, r: Float, sec: Boolean) {
     marks(off, b, size, c.track)
     marks(on, a, size, c.text)
     // The hours, just inside the ring.
-    if (r >= 44f) {
+    if (r >= 36f) {
         val hours = FloatArray(24)
         for (i in 0 until 12) { val (px, py) = polar(x, y, ring - gap * 1.55f, i * 30f); hours[i * 2] = if (blocky) crisp(px) else px; hours[i * 2 + 1] = if (blocky) crisp(py) else py }
         marks(hours, 24, if (blocky) crisp(size * 0.7f) else size * 0.7f, c.dim)
@@ -198,10 +212,13 @@ private fun Scene.railway(x: Float, y: Float, r: Float, sec: Boolean) {
             if (i % 5 != 0 && r < 52) continue
             for (k in 0 until if (i % 5 == 0) 4 else 1) { val (px, py) = polar(x, y, out - m / 2 - k * m * 1.5f, i * 6f); marks(floatArrayOf(px, py), 2, m, if (i % 5 == 0) c.text else c.dim) }
         }
-    } else gridded(RectF(x - r, y - r, x + r, y + r), dialCell(r)) {
-        for (i in 0 until 60) {
-            if (i % 5 == 0) tick(x, y, i * 6f, out - r * 0.2f, out, max(r * 0.062f, 2.2f), c.text)
-            else if (r >= 52) tick(x, y, i * 6f, out - r * 0.062f, out, max(r * (if (blocky) 0.034f else 0.024f), 1f), c.text)
+    } else {
+        val cell = crisp((r * 0.031f).coerceIn(1.2f, 4f)).coerceAtLeast(1 / u)
+        for (i in 0 until 60 step 5) if (blocky) blockTick(crisp(x), crisp(y), i / 5, out, cell, c.text)
+        else tick(x, y, i * 6f, out - r * 0.2f, out, max(r * 0.062f, 2.2f), c.text)
+        if (r >= 52) for (i in 0 until 60) if (i % 5 != 0) {
+            if (blocky) { val (px, py) = polar(x, y, out - cell, i * 6f); marks(floatArrayOf(crisp(px), crisp(py)), 2, crisp(cell * 1.2f), c.dim) }
+            else tick(x, y, i * 6f, out - r * 0.062f, out, max(r * 0.024f, 1f), c.text)
         }
     }
     analog(x, y, r,
@@ -215,13 +232,12 @@ private fun Scene.railway(x: Float, y: Float, r: Float, sec: Boolean) {
     )
 }
 
-/** Side of a pixel on a dial, fine enough for a slanted tick to keep its slant. */
-private fun Scene.dialCell(r: Float) = crisp((r * 0.026f).coerceIn(1.2f, 3f)).coerceAtLeast(1 / u)
-
 private fun Scene.numerals(x: Float, y: Float, r: Float, sec: Boolean) {
     val size = max(r * 0.34f, 11f)
     val at = r * 0.9f - digitH(size, 600) * 0.62f
     val m = max(r * 0.045f, 1.8f)
+    // Hands stop short of the numbers, whatever font they are in.
+    val free = at - digitH(size, 600) / 2 - r * 0.07f
     for (i in 0 until 12) {
         val (px, py) = polar(x, y, if (i % 3 == 0) at - (if (i == 0) 0f else size * 0.04f) else r * 0.84f, i * 30f)
         if (i % 3 == 0) textMid(if (i == 0) "12" else "$i", px, py, size, c.text, Align.Center, 600, Voice.Display)
@@ -232,13 +248,13 @@ private fun Scene.numerals(x: Float, y: Float, r: Float, sec: Boolean) {
     }
     analog(x, y, r,
         second = if (sec) ({
-            if (dotted) dotHand(-r * 0.14f, r * 0.7f, max(r * 0.03f, 1.6f), c.pop) else hand(-r * 0.14f, r * 0.7f, max(r * 0.018f, 1.2f), c.pop)
+            if (dotted) dotHand(-r * 0.14f, free, max(r * 0.03f, 1.6f), c.pop) else hand(-r * 0.14f, free, max(r * 0.018f, 1.2f), c.pop)
             pivot(r * 0.045f, c.pop)
         }) else null,
         minute = {
-            dotHand(0f, r * 0.6f, max(r * 0.058f, 2.4f), c.text)
+            dotHand(0f, free, max(r * 0.058f, 2.4f), c.text)
             if (!sec) pivot(r * 0.05f, c.pop)
         },
-        hour = { dotHand(0f, r * 0.36f, max(r * 0.09f, 3.4f), c.text) },
+        hour = { dotHand(0f, free * 0.62f, max(r * 0.09f, 3.4f), c.text) },
     )
 }

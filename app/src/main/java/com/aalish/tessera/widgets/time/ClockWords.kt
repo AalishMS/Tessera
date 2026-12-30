@@ -172,13 +172,15 @@ private fun Scene.letterGrid() {
     val top = (h - 9f - gh) / 2
     // Grid letters round to whole pixels, so round down or neighbours would touch.
     val size = fit("0", 1e6f, g.size * digitH(100f, 600) / 100f, 600)
+    // At this size a letter of dots gives off little light, so lit ones close up into solid strokes.
+    val solid = dotted && textCell(size, 600) < 1.7f
     val on = litWords(d.now)
     val hour = hourIndex(d.now)
     for ((r, row) in rows.withIndex()) {
         val y = top + g.py * (r + 0.5f)
         for ((i, ch) in row.withIndex()) {
             val word = g.layout.word[r][i]
-            textMid(ch.toString(), inset + g.px * (i + 0.5f), y, size, when (word) { hour -> c.pop; in on -> c.text; else -> c.faint }, Align.Center, if (word in on) 700 else 500, Voice.Display)
+            textMid(ch.toString(), inset + g.px * (i + 0.5f), y, size, when (word) { hour -> c.pop; in on -> c.text; else -> c.faint }, Align.Center, if (word in on) 700 else 500, if (solid && word in on) Voice.Label else Voice.Display, font = if (solid && word in on) "pixel" else null)
         }
     }
     val extra = d.now.minute % 5
