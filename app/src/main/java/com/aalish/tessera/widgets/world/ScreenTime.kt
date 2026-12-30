@@ -5,7 +5,7 @@ import com.aalish.tessera.core.data.AppUse
 import com.aalish.tessera.core.data.ScreenTimeInfo
 import com.aalish.tessera.core.draw.Align
 import com.aalish.tessera.core.draw.Scene
-import com.aalish.tessera.core.draw.Voice
+import com.aalish.tessera.core.draw.meter
 import com.aalish.tessera.core.model.Action
 import com.aalish.tessera.core.model.Category
 import com.aalish.tessera.core.model.Need
@@ -20,9 +20,9 @@ import kotlin.math.roundToInt
 /** Time on the phone today, against your own average. */
 val screenTimeSpec = WidgetSpec(
     id = "screen_time", name = "Screen time", category = Category.Health,
-    blurb = "Today's screen time against your average, the week, and the apps behind it.",
+    blurb = "Today's screen time against your average, or the apps behind it.",
     cols = 3, rows = 2,
-    styles = listOf(StyleSpec("today", "Today"), StyleSpec("apps", "Top apps"), StyleSpec("week", "Week")),
+    styles = listOf(StyleSpec("today", "Today"), StyleSpec("apps", "Top apps")),
     needs = setOf(Need.ScreenTime), refresh = Refresh.Quarter,
 ) {
     val st = d.screenTime
@@ -35,7 +35,6 @@ val screenTimeSpec = WidgetSpec(
         w < 110 || s < 64 || a.height() < 44 -> usageSmall(k)
         a.height() < 100 -> usageRow(k)
         style == "apps" && st.top.isNotEmpty() -> usageApps(k)
-        style == "week" -> usageWeek(k)
         else -> usageToday(k)
     }
 }
@@ -67,12 +66,6 @@ internal fun Scene.hm(mins: Int, x: Float, base: Float, size: Float, color: Int 
     return total
 }
 
-internal fun Scene.hmWidth(mins: Int, size: Float, weight: Int = 600): Float {
-    val parts = if (mins >= 60) listOf("${mins / 60}" to "h", "${mins % 60}" to "m") else listOf("$mins" to "m")
-    val us = (size * 0.5f).coerceAtLeast(11f)
-    return parts.sumOf { (n, u) -> (measure(n, size, weight, show(size)) + size * 0.04f + measure(u, us, 600)).toDouble() }.toFloat() + size * 0.16f * (parts.size - 1)
-}
-
 internal fun Scene.fitHm(mins: Int, maxW: Float, maxH: Float): Float {
     var size = fit("8", maxW, maxH, 600)
     repeat(4) {
@@ -84,8 +77,11 @@ internal fun Scene.fitHm(mins: Int, maxW: Float, maxH: Float): Float {
     return size
 }
 
+/** Better or worse has a colour in the smooth look. Dots and pixels keep theirs for today's bar. */
+private fun Scene.deltaInk(k: Usage) = if (grainy || abs(k.delta) < 3) c.dim else status(if (k.delta < 0) c.good else c.warn, c.text)
+
 private fun Scene.deltaLine(k: Usage, x: Float, base: Float, maxW: Float, short: Boolean = false, end: Boolean = false) {
-    val col = if (abs(k.delta) < 3) c.dim else status(if (k.delta < 0) c.good else c.warn, c.text)
+    val col = deltaInk(k)
     val t = if (short || measure(k.deltaText, 13f, 600) + 20 > maxW) k.deltaShort else k.deltaText
     val tw = measure(t, 13f, 600)
     val l = if (end) x - tw - 19 else x
@@ -109,7 +105,7 @@ internal fun Scene.appIcon(app: AppUse, x: Float, y: Float, size: Float, tint: I
         ic.draw(canvas)
         canvas.restoreToCount(n)
     } else {
-        rect(RectF(x - size / 2, y - size / 2, x + size / 2, y + size / 2), tint, size * 0.32f)
+        tile(RectF(x - size / 2, y - size / 2, x + size / 2, y + size / 2), tint, size * 0.32f)
         textMid(app.label.take(1).uppercase(), x, y, size * 0.52f, onTint, Align.Center, 700)
     }
 }
@@ -125,7 +121,7 @@ private fun Scene.usageToday(k: Usage) {
         val size = fitHm(k.st.today, lw, min(a.height() * 0.28f, 44f))
         val dh = digitH(size, 600)
         val base = a.top + 26 + (a.bottom - 28 - a.top - 26 - dh) / 2 + dh
-        hm(k.st.today, a.left - size * 0.03f, base, size)
+        hm(k.st.today, a.left, base, size)
         deltaLine(k, a.left, a.bottom, lw)
         weekChart(k, RectF(a.left + lw + 14, a.top + 4, a.right, a.bottom), true)
         return
@@ -135,7 +131,7 @@ private fun Scene.usageToday(k: Usage) {
     val bottom = a.bottom - if (chart) chartH + 14 else 0f
     deltaLine(k, a.left, bottom, a.width())
     val size = fitHm(k.st.today, a.width(), min(bottom - 22 - a.top - 26, a.width() * 0.3f).coerceAtLeast(14f))
-    hm(k.st.today, a.left - size * 0.03f, bottom - 24, size)
+    hm(k.st.today, a.left, bottom - 24, size)
     if (chart) weekChart(k, RectF(a.left, a.bottom - chartH, a.right, a.bottom), true)
 }
 
@@ -167,35 +163,23 @@ private fun Scene.usageApps(k: Usage) {
         val tw = text(span(app.minutes), a.right, y - 1.5f, 12.5f, if (narrow && drawn) c.text else c.dim, Align.End, 600)
         if (!narrow || !drawn) text(app.label, x, y - 1.5f, 13.5f, c.text, weight = 500, maxW = a.right - x - tw - 8)
         val by = y + 7.5f
-        rect(RectF(x, by - 2f, a.right, by + 2f), c.track, 2f)
-        rect(RectF(x, by - 2f, x + (a.right - x) * app.minutes / most, by + 2f), if (i == 0) c.accent else c.accent2, 2f)
+        meter(RectF(x, by - 2.2f, a.right, by + 2.2f), app.minutes / most.toFloat(), tip = if (i == 0) c.pop else null)
     }
-}
-
-// ---- week -----------------------------------------------------------------------------------------------------------
-
-private fun Scene.usageWeek(k: Usage) {
-    val a = box
-    val roomy = a.width() >= 200
-    text(if (roomy) "Daily average" else "Average", a.left, a.top + 12, 13.5f, c.dim, weight = 600)
-    val size = min(fitHm(k.average, a.width() * (if (roomy) 0.5f else 1f), 19f), 26f)
-    hm(k.average, a.left - size * 0.03f, a.top + 22 + digitH(size, 600), size)
-    if (roomy) {
-        text("Today", a.right, a.top + 12, 13.5f, c.dim, Align.End, 600)
-        val tw = fitHm(k.st.today, a.width() * 0.4f, 19f).coerceAtMost(26f)
-        hm(k.st.today, a.right - hmWidth(k.st.today, tw), a.top + 22 + digitH(tw, 600), tw, c.accent, c.accent)
-    }
-    weekChart(k, RectF(a.left, a.top + 34 + digitH(size, 600), a.right, a.bottom), true)
 }
 
 // ---- row and tiny ---------------------------------------------------------------------------------------------------
+
+/** Today as a share of an ordinary day. */
+private fun Scene.shareBar(k: Usage, l: Float, r: Float, bottom: Float) =
+    meter(RectF(l, bottom - 5f, r, bottom), if (k.average > 0) k.st.today / k.average.toFloat() else 0f, tip = c.pop)
 
 private fun Scene.usageRow(k: Usage) {
     val a = box
     val roomy = a.width() >= 220
     val lw = if (roomy) a.width() * 0.46f else a.width()
     val two = a.height() >= 56
-    val size = fitHm(k.st.today, lw, min(a.height() * 0.4f, 30f))
+    val bar = !roomy && a.height() >= 66
+    val size = fitHm(k.st.today, lw, min(a.height() * (if (bar) 0.42f else 0.48f), 38f))
     val dh = digitH(size, 600)
     if (style == "apps" && roomy && k.st.top.isNotEmpty()) {
         hm(k.st.today, a.left, cy + dh / 2, size)
@@ -204,26 +188,29 @@ private fun Scene.usageRow(k: Usage) {
         apps.forEachIndexed { i, app ->
             val x = a.right - (apps.size - 1 - i) * (isz + 12) - isz / 2
             appIcon(app, x, cy - if (two) 7f else 0f, isz)
-            if (two) text(span(app.minutes), x, cy + isz / 2 + 9, 11.5f, c.dim, Align.Center)
+            if (two) text(span(app.minutes), x, cy + isz / 2 + 9, 11.5f, if (i == 0) c.pop else c.dim, Align.Center, if (i == 0) 600 else 500)
         }
         return
     }
-    if (two) {
-        hm(k.st.today, a.left - size * 0.03f, cy + 2, size)
-        deltaLine(k, a.left, cy + 20, lw, short = !roomy)
-    } else hm(k.st.today, a.left, cy + dh / 2, size)
-    if (roomy) weekChart(k, RectF(a.left + lw + 12, a.top + 2, a.right, a.bottom), a.height() >= 66)
+    val block = dh + (if (two) 20f else 0f) + if (bar) 15f else 0f
+    val top = cy - block / 2
+    hm(k.st.today, a.left, top + dh, size)
+    val first = k.st.top.firstOrNull()
+    if (two && style == "apps" && first != null) "${first.label} ${span(first.minutes)}".let { text(it, a.left, top + dh + 19, shrink(it, lw, 13f, 600), c.dim, weight = 600, maxW = lw) }
+    else if (two) deltaLine(k, a.left, top + dh + 19, lw, short = !roomy)
+    if (bar) shareBar(k, a.left, a.right, top + block)
+    if (roomy) weekChart(k, RectF(a.left + lw + 14, a.top, a.right, a.bottom), a.height() >= 66)
 }
 
 private fun Scene.usageSmall(k: Usage) {
     val a = box
-    val wideOne = a.width() > a.height() * 1.6f
-    val size = fitHm(k.st.today, a.width(), min(s * 0.22f, 20f))
+    val iconOn = a.height() >= 62
+    val bar = a.height() >= 44
+    val size = fitHm(k.st.today, a.width(), min(a.height() * 0.4f, 30f))
     val dh = digitH(size, 600)
-    if (wideOne || s < 64) { hm(k.st.today, cx, cy + dh / 2 + if (s < 64 && !wideOne) s * 0.14f else 0f, size, center = true); if (s < 64 && !wideOne) icon("hourglass_top", cx, cy - s * 0.18f, s * 0.34f, c.accent, true); return }
-    icon("hourglass_top", cx, a.top + 12, 22f, c.accent, true)
-    hm(k.st.today, cx, cy + 4 + dh / 2, size, center = true)
-    val col = if (abs(k.delta) < 3) c.dim else status(if (k.delta < 0) c.good else c.warn, c.text)
-    if (h >= 150) paragraph(k.deltaShort, a.left, a.bottom - 30, a.width(), 12.5f, col, Align.Center, 600, maxLines = 2)
-    else icon(if (k.delta <= 0) "trending_down" else "trending_up", cx, a.bottom - 7, 17f, col)
+    val block = dh + (if (iconOn) 29f else 0f) + if (bar) 15f else 0f
+    val top = cy - block / 2
+    if (iconOn) icon("hourglass_top", cx, top + 10, 20f, c.dim, true)
+    hm(k.st.today, cx, top + (if (iconOn) 29f else 0f) + dh, size, center = true)
+    if (bar) shareBar(k, a.left, a.right, top + block)
 }

@@ -13,6 +13,7 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.view.KeyEvent
 import com.aalish.tessera.core.color.toOklch
@@ -95,8 +96,15 @@ class MediaListener : NotificationListenerService() {
             return MediaInfo(
                 title = s(MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE), artist = s(MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM_ARTIST, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE),
                 album = s(MediaMetadata.METADATA_KEY_ALBUM), art = art, artSeed = art?.let(::seedOf), playing = st?.state == PlaybackState.STATE_PLAYING || st?.state == PlaybackState.STATE_BUFFERING,
-                positionMs = st?.position ?: 0, durationMs = m?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0, app = label, pkg = c?.packageName.orEmpty(),
+                positionMs = st?.let(::positionNow) ?: 0, durationMs = m?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0, app = label, pkg = c?.packageName.orEmpty(),
             )
+        }
+
+        /** Players report a position now and then; while playing it has moved on since. */
+        private fun positionNow(st: PlaybackState): Long {
+            val at = st.position.coerceAtLeast(0)
+            if (st.state != PlaybackState.STATE_PLAYING || st.lastPositionUpdateTime <= 0) return at
+            return at + ((SystemClock.elapsedRealtime() - st.lastPositionUpdateTime) * st.playbackSpeed).toLong().coerceAtLeast(0)
         }
 
         fun command(ctx: Context, op: String) {

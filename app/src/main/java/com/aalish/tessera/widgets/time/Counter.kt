@@ -2,14 +2,18 @@ package com.aalish.tessera.widgets.time
 
 import android.graphics.RectF
 import com.aalish.tessera.core.draw.Align
+import com.aalish.tessera.core.draw.MARK
 import com.aalish.tessera.core.draw.Scene
 import com.aalish.tessera.core.draw.Voice
+import com.aalish.tessera.core.draw.lattice
 import com.aalish.tessera.core.model.Action
 import com.aalish.tessera.core.model.Category
 import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.Refresh
 import com.aalish.tessera.core.model.StyleSpec
 import com.aalish.tessera.core.model.WidgetSpec
+import com.aalish.tessera.widgets.world.marksIn
+import com.aalish.tessera.widgets.world.pitchFor
 import kotlin.math.max
 import kotlin.math.min
 
@@ -18,7 +22,7 @@ val counterSpec = WidgetSpec(
     id = "counter", name = "Counter", category = Category.Personal,
     blurb = "A tally for anything you count: cups, laps, pages, days without.",
     cols = 2, rows = 1,
-    styles = listOf(StyleSpec("stepper", "Stepper"), StyleSpec("big", "Big number"), StyleSpec("tally", "Tally marks")),
+    styles = listOf(StyleSpec("stepper", "Stepper"), StyleSpec("tally", "Tally marks")),
     options = listOf(
         OptionSpec.Text("title", "Title", "Count", "What are you counting?"),
         OptionSpec.Slider("step", "Count by", 1, 10, 1),
@@ -30,7 +34,6 @@ val counterSpec = WidgetSpec(
     whole(k.plus)
     when {
         w < 100 && h < 130 -> cell(k)
-        style == "big" -> bigFace(k)
         style == "tally" -> tally(k)
         else -> stepper(k)
     }
@@ -52,91 +55,170 @@ private fun Scene.round(icon: String, x: Float, y: Float, r: Float, bg: Int, fg:
     tap(RectF(x - r - 5, y - r - 5, x + r + 5, y + r + 5), action, r + 5)
 }
 
-/** Minus, the number, plus: across when the widget is short, with the buttons underneath when it is tall. */
+/**
+ * The count like a mechanical counter: the last wheel, the one that moves, has the pop colour. In dots and pixels it is
+ * padded to [wheels] with unlit zeros. [x] follows [align] and [base] is the baseline.
+ */
+private fun Scene.wheels(k: Counter, wheels: Int, x: Float, base: Float, size: Float, align: Align = Align.Start) {
+    val t = padded(k, wheels)
+    val off = t.length - k.big.length
+    val tw = measure(t, size, 700, Voice.Display)
+    val left = when (align) { Align.Start -> x; Align.Center -> x - tw / 2; Align.End -> x - tw }
+    if (off > 0) text(t.take(off), left, base, size, c.track, weight = 700, voice = Voice.Display)
+    // Measured with the zeros in place, so the digits keep their grid.
+    val at = left + tw - measure(k.big, size, 700, Voice.Display)
+    text(k.big, at, base, size, weight = 700, voice = Voice.Display) { s, i -> i == s.lastIndex }
+}
+
+private fun Scene.padded(k: Counter, wheels: Int) = if (grainy) k.big.padStart(wheels, '0') else k.big
+
+/** Minus and plus round the number when the widget is short, beside it when it is wide, under it when it is tall. */
 private fun Scene.stepper(k: Counter) {
     val a = area
     val named = k.title.isNotEmpty()
-    if (h < 130 || w > h * 1.6f) {
+    if (h < 130 && w < 150 && a.height() >= 60) {
+        // Too narrow for a number between two buttons: they stack beside it instead.
+        val br = min((a.height() - 6) / 4, 18f)
+        val x = a.right - br
+        round("add", x, cy + 3 + br, br, c.accent, c.onAccent, k.plus)
+        round("remove", x, cy - 3 - br, br, c.tile, c.text, k.minus)
+        val room = a.width() - br * 2 - 12
+        val label = named && measure(k.title, 12.5f, 600) <= room
+        val ns = fit(k.big, room, a.height() * 0.6f, 700)
+        val dh = digitH(ns, 700)
+        val top = cy - (dh + if (label) 19f else 0f) / 2
+        wheels(k, 1, a.left, top + dh, ns)
+        if (label) text(k.title, a.left, top + dh + 18, 12.5f, c.dim, weight = 600)
+        return
+    }
+    if (h < 130) {
         val br = min(a.height() / 2, if (w >= 160) 23f else 18f)
         round("remove", a.left + br, cy, br, c.tile, c.text, k.minus)
         round("add", a.right - br, cy, br, c.accent, c.onAccent, k.plus)
-        val room = a.width() - br * 4 - 14
+        val room = a.width() - br * 4 - 16
+        val pad = if (room >= 150) 4 else 1
         val label = named && a.height() >= 58 && room >= 34
-        val ns = fit(k.big, room, a.height() * (if (label) 0.48f else 0.6f), 700)
+        val ns = fit(padded(k, pad), room, a.height() * (if (label) 0.58f else 0.7f), 700)
         val dh = digitH(ns, 700)
-        val top = cy - (dh + if (label) 16f else 0f) / 2
-        text(k.big, cx, top + dh, ns, c.text, Align.Center, 700, Voice.Display)
-        if (label) text(k.title, cx, top + dh + 16, 12f, c.dim, Align.Center, maxW = room)
+        val top = cy - (dh + if (label) 19f else 0f) / 2
+        wheels(k, pad, cx, top + dh, ns, Align.Center)
+        if (label) text(k.title, cx, top + dh + 18, 12.5f, c.dim, Align.Center, 600, maxW = room)
+        return
+    }
+    if (w > h * 1.3f) {
+        // Like a hand-held clicker: the wheels on the left, the buttons under the thumb.
+        val br = min(a.height() * 0.2f, 32f)
+        round("add", a.right - br, a.bottom - br, br, c.accent, c.onAccent, k.plus)
+        round("remove", a.right - br, a.bottom - br * 3 - 10, br, c.tile, c.text, k.minus)
+        val top = a.top + if (named) 26f else 0f
+        if (named) text(k.title, a.left, a.top + 13, 15f, c.dim, weight = 600, maxW = a.width() - br * 2 - 16)
+        val ns = fit(padded(k, 4), a.width() - br * 2 - 22, a.bottom - top, 700)
+        wheels(k, 4, a.left, a.bottom, ns)
         return
     }
     // Two buttons always fit side by side, even one column wide.
-    val br = min((s * 0.13f).coerceIn(19f, 28f), (a.width() - 6) / 4)
-    if (named) text(k.title, cx, a.top + 12, 14.5f, c.dim, Align.Center, 600, maxW = a.width())
-    val top = a.top + if (named) 22f else 0f
-    val ns = fit(k.big, a.width(), (a.bottom - br * 2 - 12 - top) * 0.72f, 700)
-    textMid(k.big, cx, top + (a.bottom - br * 2 - 12 - top) / 2, ns, c.text, Align.Center, 700, Voice.Display)
-    val spread = min(a.width() / 2 - br, br * 2.1f)
-    round("remove", cx - spread, a.bottom - br, br, c.tile, c.text, k.minus)
-    round("add", cx + spread, a.bottom - br, br, c.accent, c.onAccent, k.plus)
+    val br = min((s * 0.14f).coerceIn(19f, 30f), (a.width() - 6) / 4)
+    if (named) text(k.title, a.left, a.top + 12, 14.5f, c.dim, weight = 600, maxW = a.width())
+    val top = a.top + if (named) 24f else 0f
+    val pad = if (a.width() >= 90) 3 else 1
+    val low = a.bottom - br * 2 - 14
+    val ns = fit(padded(k, pad), a.width(), low - top, 700)
+    wheels(k, pad, a.left, top + (low - top + digitH(ns, 700)) / 2, ns)
+    round("remove", a.left + br, a.bottom - br, br, c.tile, c.text, k.minus)
+    round("add", a.right - br, a.bottom - br, br, c.accent, c.onAccent, k.plus)
 }
 
-/** Nothing but the number, as large as it goes. The whole tile adds; a small minus sits in the corner. */
-private fun Scene.bigFace(k: Counter) {
-    val a = area
-    val named = k.title.isNotEmpty() && h >= 80
-    val br = if (s >= 150) 16f else 13f
-    val top = a.top + if (named) 19f else 0f
-    val ns = fit(k.big, a.width() - br * 2 - 8, a.bottom - top, 700)
-    if (named) text(k.title, a.left + 0.5f, a.top + 11, 13.5f, c.dim, weight = 600, maxW = a.width())
-    text(k.big, a.left - ns * 0.04f, a.bottom, ns, c.text, Align.Start, 700, Voice.Display)
-    round("remove", a.right - br, a.bottom - br, br, c.tile, c.text, k.minus)
-}
-
-/** Tally marks in fives, the way they are drawn by hand: four strokes and a slash. */
+/** Tally marks in fives, the way they are struck by hand: four strokes and a slash. */
 private fun Scene.tally(k: Counter) {
     val a = area
-    val head = h >= 80
-    val br = 13f
-    if (head) {
-        if (k.title.isNotEmpty()) text(k.title, a.left + 0.5f, a.top + 11, 13.5f, c.dim, weight = 600, maxW = a.width() * 0.6f)
-        text(k.big, a.right, a.top + 12, 17f, c.text, Align.End, 700, Voice.Label)
-    }
-    val r = RectF(a.left, a.top + if (head) 24f else 0f, a.right - br * 2 - 8, a.bottom)
-    round("remove", a.right - br, a.bottom - br, br, c.tile, c.text, k.minus)
-    // The strokes are as tall as they can be while the sheet still holds the count: one row of large marks
-    // first, then more rows of smaller ones as the tally grows.
-    fun reach(sh: Float) = sh * 0.26f * 3 + sh * 0.16f + sh * 0.26f * 2.1f
-    fun perRow(sh: Float) = max(1, ((r.width() + sh * 0.26f * 2.1f) / reach(sh)).toInt())
+    val br = if (h >= 130) 15f else 12f
+    val ns = min(fit("88", 70f, if (h >= 130) 26f else 18f, 700), fit(k.big, a.width() - br * 2 - 10, 1e6f, 700))
+    val dh = digitH(ns, 700)
+    val mid = a.top + max(br, dh / 2)
+    val nw = text(k.big, a.left, mid + dh / 2, ns, c.text, weight = 700, voice = Voice.Display)
+    round("remove", a.right - br, mid, br, c.tile, c.text, k.minus)
+    val room = a.width() - nw - br * 2 - 20
+    // A name cut to its first letter says nothing.
+    if (k.title.isNotEmpty() && (room >= 60 || measure(k.title, 13.5f, 600) <= room)) text(k.title, a.left + nw + 9, mid + dh / 2, 13.5f, c.dim, weight = 600, maxW = room)
+    val r = RectF(a.left, mid + br + if (h >= 130) 14f else 9f, a.right, a.bottom)
+    if (grainy) { tallyBoard(k, r); return }
+    // A group is 1.17 of its height wide with 0.32 between two. Of all ways to break the count into rows,
+    // take the one with the largest strokes.
+    val between = 12f
+    val groups = (max(k.n, 1) + 4) / 5
     var rows = 1
-    var sh = min(r.height(), 64f)
-    while (perRow(sh) * rows * 5 < k.n && (r.height() - 8f * rows) / (rows + 1) >= 14f) {
-        rows++
-        sh = min((r.height() - 8f * (rows - 1)) / rows, 64f)
+    var sh = 0f
+    for (t in 1..max(1, ((r.height() + between) / (14f + between)).toInt())) {
+        val across = (groups + t - 1) / t
+        val fits = minOf((r.height() - between * (t - 1)) / t, r.width() / (across * 1.486f - 0.32f), 96f)
+        if (fits > sh) { sh = fits; rows = t }
+    }
+    if (sh < 12f) {
+        // More than any sheet can hold: strokes of a good size again, and the sheet starts over when it is full.
+        sh = min(22f, r.height())
+        rows = max(1, ((r.height() + between) / (sh + between)).toInt())
     }
     val gap = sh * 0.26f
-    val pitch = reach(sh)
-    val perRow = perRow(sh)
+    val pitch = sh * 1.486f
+    val perRow = max(1, ((r.width() + sh * 0.32f) / pitch + 0.01f).toInt())
     val cap = perRow * rows * 5
     // When the sheet is full, a new one starts; the number above keeps the whole count.
     val shown = if (k.n == 0) 0 else (k.n - 1) % cap + 1
-    val sw = (sh * 0.085f).coerceIn(2f, 3.4f)
-    val top = r.top + (r.height() - sh * rows - 8f * (rows - 1)) / 2
+    val sw = (sh * 0.075f).coerceIn(2f, 5f)
+    val used = min(rows, (shown + perRow * 5 - 1) / (perRow * 5)).coerceAtLeast(1)
+    val top = r.bottom - sh * used - between * (used - 1)
     for (i in 0 until shown) {
         val g = i / 5
-        val x0 = r.left + sw / 2 + pitch * (g % perRow)
-        val y0 = top + (sh + 8f) * (g / perRow)
-        val last = i == shown - 1
+        val x0 = r.left + sw / 2 + gap * 0.6f + pitch * (g % perRow)
+        val y0 = top + (sh + between) * (g / perRow)
+        val ink = if (i == shown - 1) c.pop else c.text
         if (i % 5 < 4) {
             // A hand never draws two strokes alike: each leans and reaches a little differently.
             val lean = (noise(i, 3) - 0.5f) * sh * 0.08f
-            val reach = noise(i, 5) * sh * 0.07f
             val x = x0 + gap * (i % 5)
-            line(x + lean, y0 + reach, x - lean, y0 + sh - noise(i, 9) * sh * 0.06f, sw, if (last) c.accent else c.text)
-        } else {
-            line(x0 - gap * 0.6f, y0 + sh * 0.74f, x0 + gap * 3.6f, y0 + sh * 0.24f, sw, if (last) c.accent else c.text)
-        }
+            line(x + lean, y0 + noise(i, 5) * sh * 0.07f + sw / 2, x - lean, y0 + sh - noise(i, 9) * sh * 0.06f - sw / 2, sw, ink)
+        } else line(x0 - gap * 0.6f, y0 + sh * 0.74f, x0 + gap * 3.6f, y0 + sh * 0.24f, sw, ink)
     }
-    if (shown == 0 && r.height() >= 30) textMid("Tap to count", r.left, r.centerY(), 13f, c.dim, maxW = r.width())
+    if (shown == 0 && r.height() >= 20) textMid("Tap to count", r.left, r.centerY(), 13f, c.dim, maxW = r.width())
+}
+
+/** The tally on a board of marks: two between strokes, or one when space is short, and no two of quite the same length. */
+private fun Scene.tallyBoard(k: Counter, r: RectF) {
+    var apart = 3
+    var p = pitchFor(r.width(), pitch * 1.5f)
+    // Four strokes, what the slash reaches past them on both sides, and the space to the next five.
+    fun across(p: Float) = (marksIn(r.width(), p) + apart) / (apart * 4 + 2 + apart)
+    fun down(p: Float) = (marksIn(r.height(), p) + 2) / 10
+    while (p > 2.9f && (down(p) < 1 || across(p) * down(p) * 5 < k.n)) p = pitchFor(r.width(), p * 0.95f)
+    if (across(p) * down(p) * 5 < k.n) apart = 2
+    if (across(p) * down(p) * 5 < k.n) {
+        // More than the board can hold: marks of a good size again, and the board starts over when it is full.
+        apart = 3
+        p = pitchFor(r.width(), pitch * 1.5f)
+        while (p > 2.9f && (down(p) < 1 || across(p) < 2)) p = pitchFor(r.width(), p * 0.95f)
+    }
+    val cols = marksIn(r.width(), p)
+    val rows = marksIn(r.height(), p)
+    val perRow = across(p).coerceAtLeast(1)
+    val lines = down(p).coerceAtLeast(1)
+    val cap = perRow * lines * 5
+    val shown = if (k.n == 0) 0 else (k.n - 1) % cap + 1
+    val used = ((shown + perRow * 5 - 1) / (perRow * 5)).coerceAtLeast(1)
+    val tall = min((rows - 2 * (used - 1)) / used, 14)
+    val lit = IntArray(cols * rows)
+    fun put(x: Int, y: Int, color: Int) { if (x in 0 until cols && y in 0 until rows) lit[y * cols + x] = color }
+    for (i in 0 until shown) {
+        val g = i / 5
+        val x0 = g % perRow * (apart * 5 + 2)
+        val y0 = rows - used * tall - (used - 1) * 2 + g / perRow * (tall + 2)
+        val ink = if (i == shown - 1) c.pop else c.text
+        if (i % 5 < 4) {
+            val x = x0 + 2 + i % 5 * apart
+            val slack = if (tall >= 10) 2.6f else 1.9f
+            for (y in (noise(i, 5) * slack).toInt() until tall - (noise(i, 9) * slack).toInt()) put(x, y0 + y, ink)
+        } else for (x in 0..apart * 4 + 1) put(x0 + x, y0 + (tall * 0.76f - tall * 0.5f * x / (apart * 4 + 1f)).toInt(), ink)
+    }
+    lattice(RectF(r.left, r.bottom - (rows - 1 + MARK) * p - 0.02f, r.right + 0.02f, r.bottom), p) { i, j, _, _ -> lit[j * cols + i].let { if (it == 0) c.track else it } }
 }
 
 /** One cell: the number, with a small minus underneath when there is room. */
@@ -144,11 +226,11 @@ private fun Scene.cell(k: Counter) {
     val a = area
     val minus = h >= 84
     val named = k.title.isNotEmpty() && h >= 70 && measure(k.title, 11.5f, 600) <= a.width()
-    val ns = min(fit(k.big, a.width(), 1e6f, 700), h * 0.34f)
+    val ns = min(fit(k.big, a.width(), 1e6f, 700), h * 0.36f)
     val dh = digitH(ns, 700)
     val block = (if (named) 17f else 0f) + dh + if (minus) 30f else 0f
     val top = cy - block / 2
     if (named) text(k.title, cx, top + 9, 11.5f, c.dim, Align.Center, 600)
-    text(k.big, cx, top + (if (named) 17f else 0f) + dh, ns, c.text, Align.Center, 700, Voice.Display)
+    wheels(k, 1, cx, top + (if (named) 17f else 0f) + dh, ns, Align.Center)
     if (minus) round("remove", cx, top + block - 11, 11f, c.tile, c.text, k.minus)
 }

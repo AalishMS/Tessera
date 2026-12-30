@@ -215,7 +215,7 @@ fun Scene.pixelated(b: Bitmap, r: RectF, shape: Path, cell: Float, colors: Int =
     val small = Bitmap.createBitmap(g.cols, g.rows, Bitmap.Config.ARGB_8888)
     small.setPixels(px, 0, g.cols, 0, 0, g.cols, g.rows)
     // Unfiltered, so every pixel keeps a hard edge.
-    canvas.drawBitmap(small, null, RectF(g.left, g.top, g.left + g.cw * g.cols, g.top + g.ch * g.rows), Paint())
+    canvas.drawBitmap(small, null, RectF(g.left, g.top, g.left + g.cw * g.cols, g.top + g.ch * g.rows), Paint().apply { isFilterBitmap = false })
 }
 
 private fun dithered(g: Cells, colors: Int): IntArray {
