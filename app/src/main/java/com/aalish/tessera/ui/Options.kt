@@ -9,13 +9,16 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -41,8 +44,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
@@ -51,14 +56,18 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.aalish.tessera.core.data.AppEntry
+import com.aalish.tessera.core.data.PhotoLibrary
 import com.aalish.tessera.core.data.Sources
 import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.WidgetConfig
 import com.aalish.tessera.core.model.WidgetSpec
+import com.aalish.tessera.widgets.world.PhotoStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,7 +106,7 @@ fun OptionsTab(cfg: WidgetConfig, spec: WidgetSpec, onChange: (WidgetConfig) -> 
             }
             is OptionSpec.Date -> DateRow(o, cfg.opt(o.key, o.default)) { onChange(cfg.with(o.key, it)) }
             is OptionSpec.Zones -> ZoneRow(o, cfg.opt(o.key, o.default)) { onChange(cfg.with(o.key, it)) }
-            is OptionSpec.Photos -> PhotoRow(o, cfg.opt(o.key)) { onChange(cfg.with(o.key, it)) }
+            is OptionSpec.Photos -> PhotoPicker(o, cfg.opt(o.key)) { onChange(cfg.with(o.key, it)) }
             is OptionSpec.Apps -> AppsRow(o, cfg.opt(o.key)) { onChange(cfg.with(o.key, it)) }
             is OptionSpec.Pick -> {
                 val on = cfg.opt(o.key, o.default).split(',').filter { it.isNotBlank() }
@@ -219,23 +228,81 @@ private fun importPhoto(ctx: Context, uri: Uri): String? = runCatching {
     f.absolutePath
 }.getOrNull()
 
+/** A photo or built-in picture cut square around its subject. Decoded small and off the main thread. */
 @Composable
-private fun PhotoRow(o: OptionSpec.Photos, value: String, onChange: (String) -> Unit) {
+private fun PhotoThumb(ref: String, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val img by produceState<ImageBitmap?>(null, ref) { value = withContext(Dispatchers.IO) { PhotoStore.load(ctx, ref, 320)?.asImageBitmap() } }
+    val b = img
+    if (b == null) { Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)); return }
+    val at = remember(b) {
+        val n = minOf(b.width, b.height).toFloat()
+        val r = PhotoLibrary.place(PhotoLibrary.find(ref), b.width, b.height, android.graphics.RectF(0f, 0f, n, n))
+        fun bias(start: Float, spare: Float) = if (spare < 1f) 0f else -start / spare * 2 - 1
+        BiasAlignment(bias(r.left, r.width() - n), bias(r.top, r.height() - n))
+    }
+    Image(b, null, modifier, alignment = at, contentScale = ContentScale.Crop)
+}
+
+/** Chosen pictures on top, then the phone's own photos, then the built-in collection. */
+@Composable
+private fun PhotoPicker(o: OptionSpec.Photos, value: String, onChange: (String) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val list = value.split('|').filter { it.isNotBlank() }
-    fun add(uris: List<Uri>) { scope.launch { val n = withContext(Dispatchers.IO) { uris.mapNotNull { importPhoto(ctx, it) } }; if (n.isNotEmpty()) onChange((list + n).takeLast(o.max).joinToString("|")) } }
-    val many = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxOf(2, o.max))) { add(it) }
-    val single = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { u -> add(listOf(u)) } }
     val c = MaterialTheme.colorScheme
+    val list = value.split('|').filter { it.isNotBlank() }
+    // Importing takes a moment, and the choice may have changed by the time it is done.
+    val now by rememberUpdatedState(list)
+    val change by rememberUpdatedState(onChange)
+    fun set(l: List<String>) = change(l.distinct().takeLast(o.max).joinToString("|"))
+    fun add(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        scope.launch {
+            val n = withContext(Dispatchers.IO) { uris.mapNotNull { importPhoto(ctx, it) } }
+            if (n.isEmpty()) android.widget.Toast.makeText(ctx, "That picture could not be opened", android.widget.Toast.LENGTH_SHORT).show() else set(now + n)
+        }
+    }
+    val many = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxOf(2, o.max))) { add(it) }
+    val single = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { add(listOfNotNull(it)) }
+
     Heading(o.label, Modifier, if (o.max > 1) "${list.size} of ${o.max}" else null)
-    Row(Modifier.bleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.press("Add photos") { val r = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly); if (o.max > 1) many.launch(r) else single.launch(r) }.semantics { contentDescription = "Add photos" }.size(84.dp).clip(RoundedCornerShape(24.dp)).background(c.primaryContainer), Alignment.Center) { Sym("add_photo_alternate", 30.dp, c.onPrimaryContainer) }
+    if (list.isNotEmpty()) Row(Modifier.bleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
         list.forEach { p ->
-            val img by produceState<ImageBitmap?>(null, p) { this.value = withContext(Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(p, android.graphics.BitmapFactory.Options().apply { inSampleSize = 6 })?.asImageBitmap() }.getOrNull() } }
             Box(Modifier.size(84.dp)) {
-                img?.let { Image(it, null, Modifier.size(84.dp).clip(RoundedCornerShape(24.dp)), contentScale = ContentScale.Crop) }
-                RoundButton("close", "Remove photo", Modifier.align(Alignment.TopEnd).padding(5.dp), 28.dp) { onChange((list - p).joinToString("|")) }
+                PhotoThumb(p, Modifier.size(84.dp).clip(RoundedCornerShape(20.dp)))
+                RoundButton("close", "Remove ${PhotoLibrary.find(p)?.title ?: "photo"}", Modifier.align(Alignment.TopEnd).padding(5.dp), 28.dp) { set(list - p) }
+            }
+        }
+    }
+    val shown = list.lastOrNull { PhotoLibrary.find(it) != null }?.let { PhotoLibrary.find(it) }
+    val note = when {
+        list.isEmpty() -> "Shows ${PhotoLibrary.default.title} by ${PhotoLibrary.default.author} until you choose"
+        shown != null -> "${shown.title} by ${shown.author}"
+        else -> null
+    }
+    if (note != null) Text(note, Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+    PillButton("From your phone", "add_photo_alternate", Modifier.fillMaxWidth(), quiet = true) {
+        val r = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        if (o.max > 1) many.launch(r) else single.launch(r)
+    }
+
+    Heading("Collection")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PhotoLibrary.all.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                row.forEach { p ->
+                    val at = list.indexOf(p.ref)
+                    val on = at >= 0
+                    Box(Modifier.weight(1f).aspectRatio(1f).press(if (on) "Remove" else "Choose", Role.Checkbox) { set(if (on) list - p.ref else if (o.max == 1) listOf(p.ref) else list + p.ref) }
+                        .semantics { contentDescription = "${p.title} by ${p.author}"; selected = on }) {
+                        PhotoThumb(p.ref, Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).then(if (on) Modifier.border(3.dp, c.primary, RoundedCornerShape(20.dp)) else Modifier))
+                        if (on) Row(Modifier.align(Alignment.TopEnd).padding(8.dp).height(26.dp).clip(CircleShape).background(c.primary).padding(horizontal = if (o.max > 1) 7.dp else 5.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
+                            Sym("check", 16.dp, c.onPrimary)
+                            if (o.max > 1) Text("${at + 1}", style = MaterialTheme.typography.labelMedium, color = c.onPrimary)
+                        }
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

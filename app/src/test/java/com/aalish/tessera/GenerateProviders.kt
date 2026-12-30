@@ -52,7 +52,7 @@ class GenerateProviders {
             append("</resources>\n")
         })
 
-        val data = SampleData.snapshot(ZonedDateTime.of(2026, 3, 18, 10, 9, 36, 0, ZoneId.of("Europe/Lisbon")))
+        val data = SampleData.snapshot(ctx, ZonedDateTime.of(2026, 3, 18, 10, 9, 36, 0, ZoneId.of("Europe/Lisbon")))
         specs.forEachIndexed { i, sp ->
             // Launchers turn minWidth into cells with the old 70n - 30 rule on phones that ignore targetCell*.
             File(res, "xml/face_${sp.id}.xml").writeText("""<?xml version="1.0" encoding="utf-8"?>

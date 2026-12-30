@@ -13,8 +13,10 @@ import com.aalish.tessera.core.data.live
 import com.aalish.tessera.core.data.Snapshot
 import com.aalish.tessera.core.draw.LiveSink
 import com.aalish.tessera.core.model.Backdrop
+import com.aalish.tessera.core.model.Looks
 import com.aalish.tessera.core.model.WidgetConfig
 import com.aalish.tessera.core.model.WidgetSpec
+import com.aalish.tessera.core.model.wearing
 import com.aalish.tessera.core.render.Ambient
 import com.aalish.tessera.core.render.FaceRenderer
 import com.aalish.tessera.widgets.Registry
@@ -32,6 +34,7 @@ import java.time.ZonedDateTime
  * Renders widget faces to PNG contact sheets on the JVM. Run it through tools/render.sh:
  *   render.only=clock_analog,date   widgets to draw (default all)
  *   render.mode=styles|looks|sizes  every style / every backdrop / a size sweep (default styles)
+ *   render.mode=grains              every style in the default, Dots and Pixel looks, side by side
  *   render.sizes=2x2,4x2            launcher cells for the columns
  *   render.opts=look=Dots;style=ring;backdrop=Clear;key=value   overrides applied to every config
  *   render.out=<dir>                output folder
@@ -42,7 +45,7 @@ import java.time.ZonedDateTime
 class RenderHarness {
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
     private val now: ZonedDateTime = ZonedDateTime.of(2026, 3, 18, 10, 9, 36, 0, ZoneId.of("Europe/Lisbon"))
-    private val data: Snapshot by lazy { SampleData.snapshot(now) }
+    private val data: Snapshot by lazy { SampleData.snapshot(ctx, now) }
     private fun prop(k: String) = System.getProperty("render.$k")?.takeIf { it.isNotBlank() }
 
     private fun cells(c: Int, r: Int) = (c * 89f - 8) to (r * 102f - 8)
@@ -114,6 +117,19 @@ class RenderHarness {
                     val tiles = listOf(true, false).flatMap { dk -> Backdrop.entries.map { bd -> Tile(sp.newConfig().overridden().copy(backdrop = bd, opacity = if (bd == Backdrop.Glass) 0.4f else 1f), w, h, dk, "$bd ${if (dk) "dark" else "light"}") } }
                     sheet("${sp.id}-looks", tiles.chunked(4)) { !it.dark }
                 }
+                "grains" -> {
+                    val worn = listOf(null) + listOf("Dots", "Dots, light", "Pixel, dark", "Pixel").map { n -> Looks.builtIn.first { it.name == n } }
+                    val use = sizes ?: listOf(sp.cols to sp.rows)
+                    sheet("${sp.id}-grains", sp.styles.flatMap { st ->
+                        use.map { (a, b) ->
+                            val (w, h) = cells(a, b)
+                            worn.mapIndexed { i, look ->
+                                val cfg = sp.newConfig(st.id).let { if (look == null) it else it.wearing(look.config) }.overridden()
+                                Tile(cfg, w, h, i % 2 == 1 || i == 0, "${st.id} ${a}x$b ${look?.name ?: "default"}")
+                            }
+                        }
+                    }) { !it.dark }
+                }
                 "sizes" -> {
                     val all = sizes ?: (1..4).flatMap { r -> (1..5).map { c -> c to r } }
                     sheet("${sp.id}-sizes", all.groupBy { it.second }.values.map { r -> r.map { (a, b) -> cells(a, b).let { (w, h) -> Tile(sp.newConfig().overridden(), w, h, b % 2 == 1, "${a}x$b") } } }) { !it.dark }
@@ -130,17 +146,19 @@ class RenderHarness {
         val b = Bitmap.createBitmap(1200, 1400, Bitmap.Config.ARGB_8888)
         val sizes = listOf(52f to 52f, 81f to 94f, 170f to 60f, 60f to 200f, 170f to 196f, 348f to 94f, 348f to 196f, 259f to 298f, 348f to 502f)
         val empty = Snapshot(now, true)
-        for (sp in specs()) for (st in sp.styles) for ((w, h) in sizes) for (snap in listOf(live, empty)) {
+        val grids = listOf(null, "Dots", "Pixel").map { n -> Looks.builtIn.find { it.name == n } }
+        for (sp in specs()) for (st in sp.styles) for (look in grids) for ((w, h) in sizes) for (snap in listOf(live, empty)) {
+            val cfg = sp.newConfig(st.id).let { if (look == null) it else it.wearing(look.config) }
             val counts = listOf(true, false).map { dk ->
                 val sink = LiveSink()
                 try {
-                    FaceRenderer.draw(ctx, Canvas(b), w * 2, h * 2, 2f, sp.newConfig(st.id), snap, emptyMap(), Ambient(0xFF5B74E8.toInt(), dk, !dk), sink)
+                    FaceRenderer.draw(ctx, Canvas(b), w * 2, h * 2, 2f, cfg, snap, emptyMap(), Ambient(0xFF5B74E8.toInt(), dk, !dk), sink)
                 } catch (e: Throwable) {
-                    throw AssertionError("${sp.id}/${st.id} failed at ${w}x$h (empty data: ${snap === empty})", e)
+                    throw AssertionError("${sp.id}/${st.id} in ${look?.name ?: "the default look"} failed at ${w}x$h (empty data: ${snap === empty})", e)
                 }
                 listOf(sink.texts.size, sink.taps.size, sink.analogs.size, sink.motions.size)
             }
-            assertTrue("${sp.id}/${st.id} live items differ between themes", counts[0] == counts[1])
+            assertTrue("${sp.id}/${st.id} in ${look?.name ?: "the default look"}: live items differ between themes", counts[0] == counts[1])
         }
     }
 }

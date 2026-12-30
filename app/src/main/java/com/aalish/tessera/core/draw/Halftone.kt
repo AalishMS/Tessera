@@ -132,7 +132,8 @@ fun Scene.halftone(b: Bitmap, r: RectF, shape: Path, pitch: Float, ink: Int, pap
     for (i in raw.indices) raw[i] = ((raw[i] - lo) / span).coerceIn(0f, 1f)
     val l = crisp(g, raw, 3, 0.75f)
     val full = min(g.cw, g.ch) * 0.47f
-    val hot = if (pop == null) null else subject(g, raw)
+    // On some backdrops the accent is all but the ink, and a subject in it would sink into the dots around it.
+    val hot = if (pop == null || near(pop, ink)) null else subject(g, raw)
     val inside = Inside(shape)
     // Empty cells keep a speck, which is what makes it read as a display and not as spots.
     val speck = full * 0.2f
@@ -148,6 +149,11 @@ fun Scene.halftone(b: Bitmap, r: RectF, shape: Path, pitch: Float, ink: Int, pap
             else -> circle(x, y, d, ink)
         }
     }
+}
+
+private fun near(a: Int, b: Int): Boolean {
+    fun d(shift: Int) = Math.abs((a shr shift and 255) - (b shr shift and 255))
+    return d(16) + d(8) + d(0) < 60
 }
 
 private fun fade(c: Int, a: Float) = (c and 0xFFFFFF) or (((c ushr 24) * a).toInt() shl 24)
@@ -205,17 +211,28 @@ private val BAYER = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13
 /**
  * The picture as square pixels about [cell] units wide, each the average of what it covers. With [colors] above zero it
  * uses only that many, picked from the picture, and mixes between them in an ordered pattern the way old games did.
- * Pixels are whole: the edge of a curved panel becomes steps.
+ * Pixels are whole: the edge of a curved panel becomes steps. Returns that stepped outline, for anything drawn on top.
  */
-fun Scene.pixelated(b: Bitmap, r: RectF, shape: Path, cell: Float, colors: Int = 0) {
-    val g = cells(b, r, shape, cell) ?: return
+fun Scene.pixelated(b: Bitmap, r: RectF, shape: Path, cell: Float, colors: Int = 0): Path {
+    val edge = Path()
+    val g = cells(b, r, shape, cell) ?: return edge
     val px = if (colors in 2 until g.size) dithered(g, colors) else g.px
     val inside = Inside(shape)
     for (i in px.indices) if (!inside.has(g.x(i), g.y(i))) px[i] = 0
     val small = Bitmap.createBitmap(g.cols, g.rows, Bitmap.Config.ARGB_8888)
     small.setPixels(px, 0, g.cols, 0, 0, g.cols, g.rows)
-    // Unfiltered, so every pixel keeps a hard edge.
-    canvas.drawBitmap(small, null, RectF(g.left, g.top, g.left + g.cw * g.cols, g.top + g.ch * g.rows), Paint())
+    // A new Paint smooths bitmaps unless told not to, and these need hard edges.
+    canvas.drawBitmap(small, null, RectF(g.left, g.top, g.left + g.cw * g.cols, g.top + g.ch * g.rows), Paint().apply { isFilterBitmap = false })
+    for (y in 0 until g.rows) {
+        var x = 0
+        while (x < g.cols) {
+            val from = x
+            while (x < g.cols && px[y * g.cols + x] != 0) x++
+            if (x > from) edge.addRect(g.left + from * g.cw, g.top + y * g.ch, g.left + x * g.cw, g.top + (y + 1) * g.ch, Path.Direction.CW)
+            x++
+        }
+    }
+    return edge
 }
 
 private fun dithered(g: Cells, colors: Int): IntArray {

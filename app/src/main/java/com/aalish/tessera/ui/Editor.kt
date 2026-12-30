@@ -138,8 +138,8 @@ fun SharedTransitionScope.Editor(
     var cols by remember { mutableIntStateOf(startSize?.let { grid.colsOf(it.first) } ?: min(spec.cols, grid.cols)) }
     var rows by remember { mutableIntStateOf(startSize?.let { grid.rowsOf(it.second) } ?: spec.rows) }
     var exact by remember { mutableStateOf(startSize) }
-    // A placed photo frame with no photo, or a note, was opened to fill it in, not to restyle it.
-    var tab by remember { mutableIntStateOf(if (widgetId != null && spec.options.any { (it is OptionSpec.Photos && start.opt(it.key).isBlank()) || (it is OptionSpec.Text && it.lines > 1) }) TABS.lastIndex else 0) }
+    // Choosing the picture is what a photo widget is for, and a placed note was opened to write in it.
+    var tab by remember { mutableIntStateOf(if (spec.options.any { it is OptionSpec.Photos || (widgetId != null && it is OptionSpec.Text && it.lines > 1) }) TABS.lastIndex else 0) }
     val state = remember(world.version) { widgetId?.let { store.state(it) } }
     BackHandler(onBack = onClose)
 
