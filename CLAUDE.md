@@ -1,0 +1,86 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Tessera is a native Android home screen widget app (`com.aalish.tessera`, single module `:app`, minSdk 31). Kotlin throughout; Compose is used only for the app's own screens. Widgets are drawn on a canvas and sent to the launcher as RemoteViews.
+
+## Commands
+
+Every Gradle build on this machine takes the same lock, across all worktrees. The `tools/` scripts take it themselves; do not wrap them in it again.
+
+```bash
+flock /tmp/tessera-gradle.lock ./gradlew -q :app:assembleDebug
+flock /tmp/tessera-gradle.lock ./gradlew -q :app:assembleRelease     # R8, signed with the local debug key
+PHONE=<serial> tools/phone.sh                                        # build debug and install over adb
+
+# All tests and lint together: one invocation runs them side by side
+flock /tmp/tessera-gradle.lock ./gradlew -q :app:testDebugUnitTest :app:lintDebug
+
+# One test, for one widget
+flock /tmp/tessera-gradle.lock ./gradlew -q :app:testDebugUnitTest --tests "*RenderHarness.allFacesDrawEverywhere" -Prender.only=moon
+```
+
+Lint never fails the build (`abortOnError = false`), so read `app/build/reports/lint-results-debug.txt`. It currently lists 4 errors: `MissingPermission` in `Weather.kt` and `WrongConstant` in `Scene.kt`, two each.
+
+The tests are Robolectric with native graphics, and they double as tools. There are no instrumented tests.
+
+```bash
+tools/render.sh only=battery                    # every style at 6 sizes → renders/battery.png
+tools/render.sh only=battery mode=looks         # every backdrop, light and dark
+tools/render.sh only=battery mode=sizes opts='style=ring;font=dot;backdrop=Clear'
+tools/render.sh check [only=a,b]                # every style at extreme sizes and with no data; no output = pass
+tools/generate.sh                               # after adding, renaming or restyling a widget
+uv run tools/build_fonts.py ~/.cache/tessera-fonts   # after changing fonts or icons
+```
+
+`-Prender.only=<ids>` with `--tests "*PhoneSheet*"` renders the tighter cell sizes of a 5-column phone to `renders/<id>-phone.png`. `renders/` and `dist/` are git-ignored.
+
+On a device, debug builds log each redraw under the logcat tag `Tessera`, and `adb shell am start -n com.aalish.tessera/.dev.FakePlayer` starts a silent media session for testing the music widget.
+
+## Architecture
+
+### One draw function per widget
+
+A widget is a `WidgetSpec` (`core/model/WidgetSpec.kt`): its styles, options, the data it `needs`, how often it refreshes, and `draw: Scene.() -> Unit`. `widgets/Registry.kt` lists them all in gallery order. `Scene` (`core/draw/`) is the drawing DSL.
+
+`FaceRenderer` runs that same function for the launcher, for the gallery and editor previews (`ui/Face.kt`) and for the JVM renders, so a rendered PNG shows what the home screen shows.
+
+Read `docs/FACES.md` before writing or changing a face. It has the rules on sizes, colours, copy, icons and checking the result.
+
+### Live elements
+
+A bitmap cannot tick or scroll. When `FaceRenderer` is given a `LiveSink`, calls such as `analog`, `chrono`, `motion`, `list`, `tap` and system-font `clock` are recorded instead of drawn. `RemoteRenderer` then builds `widget_root.xml` from the face bitmap (light and dark versions are both sent) with native views on top for the recorded items. A face must record the same live items in light and dark, which `check` enforces.
+
+### Updates
+
+`Updater.update` is the only path to the home screen: `Sources.snapshot` loads only what the placed widgets need, `RemoteRenderer.build` draws, `updateAppWidget` sends. It is called by the widget providers, `TickReceiver`, `SystemReceiver`, tap actions, workers (`core/work/Jobs.kt`), `MediaListener` and `MainActivity.onStart`.
+
+`Updater.schedule` sets one non-waking alarm at the fastest pace any placed widget asks for. Android does not wake an app when the wallpaper changes, so `Updater.tick` compares a wallpaper fingerprint and redraws everything if it differs.
+
+Taps are `Action` values. `Taps.kt` maps them to PendingIntents: screens open directly, everything else goes through `ActionReceiver` and redraws. A new background action must also be added to `Taps.isBackground`.
+
+### State and colour
+
+`Store` keeps everything in one SharedPreferences file: `cfg:<id>` for a widget's config, `st:<id>` for its state, plus the house look, tasks, weather and place. `Store.setConfig` fixes unset date defaults when a widget is saved, so a countdown does not drift.
+
+`Ambience` reads the wallpaper into an `Ambient`, and `WColors.resolve` turns that into colour roles using the app's own OKLCH palette (`core/color`), not Material You. Faces use those roles (`c.*`) and never fixed colours.
+
+`Snapshot.sample` marks shop-window data, for the gallery and picker images. `Snapshot.posed` marks sample data on a made-up date.
+
+### Generated files
+
+Do not edit these by hand:
+
+- By `tools/generate.sh`: `core/provider/Providers.kt`, `res/values/faces.xml`, `res/xml/face_*.xml`, `res/drawable-nodpi/pick_*.webp`, and the manifest block between the `generated:providers` markers.
+- By `tools/build_fonts.py`: `FontTable.kt`, `IconTable.kt` and the font files.
+
+### Launcher workarounds that look removable but are not
+
+- The invisible 1px padded `FrameLayout` in `widget_root.xml` and `widget_probe.xml` stops OxygenOS and ColorOS from squashing widgets.
+- `SizeProbe` measures the real widget height, because some launchers report it wrongly.
+- `SizeProbe.edgeToEdge` adds a margin to 1×1 widgets on OxygenOS and ColorOS, which give them none.
+- The `ListView` sits in `widget_root.xml` itself because lists only receive their rows in the root layout.
+
+## Privacy and release
+
+Open-Meteo (weather and place search) is the only network service, and coordinates are rounded to about 1 km before they are sent. There are no analytics. Keep it that way unless asked. Release builds use the local debug key, so set up a separate key before publishing.
