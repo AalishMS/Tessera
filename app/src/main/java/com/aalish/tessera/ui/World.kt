@@ -43,7 +43,7 @@ class World(private val ctx: Context, ambient: Ambient) {
     /** Real readings, exactly what a placed widget gets. */
     var real by mutableStateOf(Snapshot(java.time.ZonedDateTime.now(), android.text.format.DateFormat.is24HourFormat(ctx)))
     /** Real readings with believable stand-ins wherever something is missing. */
-    var shop by mutableStateOf(SampleData.snapshot(use24h = android.text.format.DateFormat.is24HourFormat(ctx)))
+    var shop by mutableStateOf(SampleData.snapshot(ctx, use24h = android.text.format.DateFormat.is24HourFormat(ctx)))
     /** Changes whenever previews must be redrawn. */
     var version by mutableIntStateOf(0)
 
@@ -53,7 +53,7 @@ class World(private val ctx: Context, ambient: Ambient) {
 
     suspend fun reload() {
         val r = Sources.snapshot(ctx, Need.entries.toSet())
-        val s = SampleData.snapshot(r.now, r.use24h)
+        val s = SampleData.snapshot(ctx, r.now, r.use24h)
         val m = r.media?.takeIf { it.title.isNotBlank() }
         ambient = Ambience.read(ctx)
         real = r

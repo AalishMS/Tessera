@@ -42,7 +42,7 @@ import java.time.ZonedDateTime
 class RenderHarness {
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
     private val now: ZonedDateTime = ZonedDateTime.of(2026, 3, 18, 10, 9, 36, 0, ZoneId.of("Europe/Lisbon"))
-    private val data: Snapshot by lazy { SampleData.snapshot(now) }
+    private val data: Snapshot by lazy { SampleData.snapshot(ctx, now) }
     private fun prop(k: String) = System.getProperty("render.$k")?.takeIf { it.isNotBlank() }
 
     private fun cells(c: Int, r: Int) = (c * 89f - 8) to (r * 102f - 8)

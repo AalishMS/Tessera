@@ -62,7 +62,7 @@ class PhoneSheet {
 
     @Test
     fun render() {
-        val data = SampleData.snapshot(now)
+        val data = SampleData.snapshot(ctx, now)
         val k = 1.6f
         val gap = 16f
         val top = 18f

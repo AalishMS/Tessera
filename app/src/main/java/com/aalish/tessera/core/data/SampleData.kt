@@ -1,18 +1,14 @@
 package com.aalish.tessera.core.data
 
+import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import java.time.ZonedDateTime
 import kotlin.math.PI
 import kotlin.math.cos
 
 /** Believable stand-in data for gallery previews and the render harness. */
 object SampleData {
-    fun snapshot(now: ZonedDateTime = ZonedDateTime.now(), use24h: Boolean = false): Snapshot {
+    fun snapshot(ctx: Context, now: ZonedDateTime = ZonedDateTime.now(), use24h: Boolean = false): Snapshot {
         val hour = now.withMinute(0).withSecond(0).withNano(0)
         val mid = now.toLocalDate().atStartOfDay(now.zone)
         fun ms(z: ZonedDateTime) = z.toInstant().toEpochMilli()
@@ -46,7 +42,7 @@ object SampleData {
                 CalEvent(7, "Band practice", ms(mid.plusDays(4).plusHours(19)), ms(mid.plusDays(4).plusHours(21)), false, "Garage", 0xFF2E9E6B.toInt()),
             ),
             steps = StepsInfo(6842, 8000, listOf(5210, 8420, 7610, 9874, 4020, 11230, 6842), List(24) { if (it in 7..now.hour.coerceAtLeast(9)) listOf(120, 640, 980, 210, 330, 760, 540)[it % 7] else 0 }),
-            media = MediaInfo("Midnight Ferry", "The Slow Parade", "Harbour Lights", art(), 0xFFE8674A.toInt(), true, 84_000, 217_000, "Music", ""),
+            media = MediaInfo("Midnight Ferry", "The Slow Parade", "Harbour Lights", art(ctx), 0xFFC24B4B.toInt(), true, 84_000, 217_000, "Music", ""),
             device = DeviceInfo(5_400_000_000, 8_000_000_000, 84_000_000_000, 128_000_000_000, 183_600_000, "Home Wi-Fi", "wifi", "Nord", "12", false, "normal", 62, 45),
             screenTime = ScreenTimeInfo(194, listOf(221, 178, 246, 190, 312, 265, 194), listOf(
                 AppUse("Browser", "a", 62, null), AppUse("Messages", "b", 41, null), AppUse("Music", "c", 33, null), AppUse("Maps", "d", 18, null)), 47),
@@ -57,21 +53,8 @@ object SampleData {
 
     private var cached: Bitmap? = null
 
-    /** A drawn album cover, so previews never depend on real artwork. */
-    fun art(): Bitmap = cached ?: Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888).also { b ->
-        val c = Canvas(b)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.shader = LinearGradient(0f, 0f, 0f, 480f, intArrayOf(0xFF1D1B4B.toInt(), 0xFF8C3B6B.toInt(), 0xFFF08A5D.toInt(), 0xFFF9D28B.toInt()), floatArrayOf(0f, 0.45f, 0.72f, 1f), Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, 480f, 480f, p)
-        p.shader = RadialGradient(240f, 300f, 110f, intArrayOf(0xFFFFF0C9.toInt(), 0xFFFFC27A.toInt()), null, Shader.TileMode.CLAMP)
-        c.drawCircle(240f, 300f, 92f, p)
-        p.shader = null
-        for (i in 0..7) {
-            p.color = 0xFF1D1B4B.toInt() and 0xFFFFFF or ((60 + i * 24) shl 24)
-            c.drawRect(0f, 318f + i * 22f, 480f, 318f + i * 22f + 5f + i * 2.4f, p)
-        }
-        cached = b
-    }
+    /** The album cover in previews: a picture from the built-in collection, and not the one the photo widget opens with. */
+    fun art(ctx: Context): Bitmap = cached ?: PhotoLibrary.square(ctx, PhotoLibrary.byId("umbrella") ?: PhotoLibrary.all.last(), 480).also { cached = it }
 }
 
 /** The same data flagged as real, so tests exercise the native "live" path. */
