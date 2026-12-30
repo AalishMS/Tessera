@@ -5,6 +5,7 @@ import com.aalish.tessera.core.data.Task
 import com.aalish.tessera.core.draw.Align
 import com.aalish.tessera.core.draw.Row
 import com.aalish.tessera.core.draw.Scene
+import com.aalish.tessera.core.draw.Sprite
 import com.aalish.tessera.core.draw.Voice
 import com.aalish.tessera.core.model.Action
 import com.aalish.tessera.core.model.Category
@@ -12,6 +13,7 @@ import com.aalish.tessera.core.model.Need
 import com.aalish.tessera.core.model.OptionSpec
 import com.aalish.tessera.core.model.StyleSpec
 import com.aalish.tessera.core.model.WidgetSpec
+import kotlin.math.max
 import kotlin.math.min
 
 /** To-do list. Rows scroll and check off right on the home screen. */
@@ -19,7 +21,7 @@ val tasksSpec = WidgetSpec(
     id = "tasks", name = "Tasks", category = Category.Personal,
     blurb = "A scrolling to-do list you can tick off without opening anything.",
     cols = 3, rows = 3, minCols = 1, minRows = 1,
-    styles = listOf(StyleSpec("list", "List"), StyleSpec("cards", "Cards"), StyleSpec("next", "Next up")),
+    styles = listOf(StyleSpec("list", "List"), StyleSpec("next", "Next up")),
     options = listOf(
         OptionSpec.Text("title", "Title", "Today"),
         OptionSpec.Toggle("done", "Show finished tasks", true),
@@ -32,72 +34,113 @@ val tasksSpec = WidgetSpec(
     when {
         s < 100 || (style != "next" && h < 120 && w < 150) -> tile(open)
         style == "next" -> next(open)
-        else -> list(open, shown, cards = style == "cards")
+        else -> list(open, shown)
     }
 }
 
-private fun Scene.tile(open: List<Task>) {
-    val size = fit("${open.size}", w - pad * 2, h * 0.34f, 700)
-    if (wide) {
-        textMid("${open.size}", pad + 4, cy, size, c.accent, weight = 700, voice = Voice.Display)
-        val x = pad + 14 + measure("${open.size}", size, 700, Voice.Display)
-        val t = open.firstOrNull()?.text ?: "All done"
-        val hh = paragraph(t, x, 0f, w - x - pad, 14f, maxLines = 2, weight = 500, measureOnly = true)
-        paragraph(t, x, cy - hh / 2, w - x - pad, 14f, maxLines = 2, weight = 500)
-    } else {
-        val sz = fit("${open.size}", w - pad * 2, min(h * 0.4f, s * 0.56f), 700)
-        val dh = digitH(sz, 700)
-        val top = cy - (dh + 17) / 2
-        text("${open.size}", cx, top + dh, sz, c.accent, Align.Center, 700, Voice.Display)
-        text(if (open.size == 1) "task" else "tasks", cx, top + dh + 16, 12f, c.dim, Align.Center)
+/** Checkboxes drawn cell by cell: round ones for dots, square ones for pixels. */
+private val ROUND = Sprite("..#####..", ".#.....#.", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", ".#.....#.", "..#####..")
+/** Dots cannot show a hole one cell wide, so there a finished task is the tick alone. */
+private val ROUND_DONE = Sprite(".........", "........#", ".......##", "......##.", "#....##..", "##..##...", ".####....", "..##.....", ".........")
+private val SQUARE = Sprite("#########", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", "#########")
+private val SQUARE_DONE = Sprite("#########", "#########", "#######.#", "######.##", "#.###.###", "##.#.####", "###.#####", "#########", "#########")
+
+private fun Scene.box(x: Float, y: Float, size: Float, done: Boolean, color: Int) {
+    when {
+        grainy -> sprite(if (dotted) (if (done) ROUND_DONE else ROUND) else if (done) SQUARE_DONE else SQUARE, x, y, size, color, color, color)
+        done -> { circle(x, y, size / 2, color); icon("check", x, y, size * 0.76f, c.bg or (0xFF shl 24)) }
+        else -> ring(x, y, size / 2 - 1, max(2f, size * 0.09f), color)
     }
+}
+
+/** Small sizes: how many are left and the one to do now. */
+private fun Scene.tile(open: List<Task>) {
     tap(RectF(0f, 0f, w, h), Action.Page("tasks"), cfg.corner)
+    val n = "${open.size}"
+    if (wide) {
+        val sz = fit("88".take(n.length.coerceAtLeast(1)), h * 0.62f, h * 0.5f, 700)
+        val x0 = pad + if (bare) 0f else 6f
+        val nw = textMid(n, x0, cy, sz, c.pop, weight = 700, voice = Voice.Display)
+        val r = RectF(x0 + nw + max(14f, h * 0.18f), pad, w - pad, h - pad)
+        val set = setWords(open.firstOrNull()?.text ?: "All done", r.width(), r.height(), 12f, 26f)
+        drawWords(set, r, cy - set.height / 2)
+        return
+    }
+    val sz = fit(n, w - pad * 2, min(h * 0.5f, s * 0.6f), 700)
+    val dh = digitH(sz, 700)
+    val top = cy - (dh + 19) / 2
+    text(n, cx, top + dh, sz, c.pop, Align.Center, 700, Voice.Display)
+    text(if (open.size == 1) "task" else "tasks", cx, top + dh + 18, 12.5f, c.dim, Align.Center)
 }
 
 private fun Scene.next(open: List<Task>) {
     val a = area
     val first = open.firstOrNull()
     tap(RectF(0f, 0f, w, h), Action.Page("tasks"), cfg.corner)
+    val k = if (h > 170) 36f else 30f
     if (first == null) {
-        circle(cx, cy - 14, 24f, c.soft); icon("task_alt", cx, cy - 14, 26f, c.onSoft, true)
-        text("All done", cx, cy + 34, 15f, align = Align.Center, weight = 600)
+        val set = setWords("All done", a.width(), a.height() - k - 10, 14f, 60f)
+        drawWords(set, a, a.top)
+        box(a.left + k / 2, a.bottom - k / 2, k, true, c.pop)
         return
     }
-    val r = 17f
-    circle(a.left + r, a.bottom - r, r, c.accent)
-    icon("check", a.left + r, a.bottom - r, 22f, c.onAccent)
-    text(if (open.size > 1) "${open.size - 1} more" else "Last one", a.right, a.bottom - r + 4.5f, 13f, c.dim, Align.End)
-    val boxH = a.height() - r * 2 - 10
-    val sz = fitParagraph(first.text, a.width(), boxH, 14f, 40f, 600, Voice.Display, 1.05f)
-    paragraph(first.text, a.left, a.top, a.width(), sz, weight = 600, voice = Voice.Display, lineHeight = 1.05f, maxLines = (boxH / sz).toInt().coerceAtLeast(1))
-    tap(RectF(0f, a.bottom - r * 2 - 8, a.left + r * 2 + 14, h), Action.TaskToggle(first.id), 24f)
+    val y = a.bottom - k / 2
+    box(a.left + k / 2, y, k, false, c.pop)
+    textMid(if (open.size > 1) "${open.size - 1} more" else "Last one", a.right, y, 14f, c.dim, Align.End)
+    val set = setWords(first.text, a.width(), a.height() - k - 18, 13f, 60f)
+    drawWords(set, a, a.top + 2)
+    tap(RectF(0f, y - k / 2 - 8, a.left + k + 14, h), Action.TaskToggle(first.id), 24f)
 }
 
-private fun Scene.list(open: List<Task>, shown: List<Task>, cards: Boolean) {
+private fun Scene.list(open: List<Task>, shown: List<Task>) {
     val a = area
-    val head = if (h > 130) 30f else 0f
-    if (head > 0) {
-        text(cfg.opt("title", "Today").ifBlank { "Today" }, a.left + 2, a.top + 17, 18f, weight = 700, voice = Voice.Display, maxW = a.width() - 76)
-        val r = 15f
-        circle(a.right - r, a.top + 12, r, c.accent); icon("add", a.right - r, a.top + 12, 20f, c.onAccent)
-        text("${open.size}", a.right - r * 2 - 10, a.top + 17, 14f, c.dim, Align.End, 600)
-        tap(RectF(0f, 0f, w - 60, a.top + head), Action.Page("tasks"))
-        tap(RectF(a.right - r * 2 - 6, a.top - 8, a.right + 6, a.top + 32), Action.Page("tasks/add"), 20f)
+    val title = cfg.opt("title", "Today").ifBlank { "Today" }
+    val count = "${open.size}"
+    val body: RectF
+    if (w > 250 && h in 120f..230f) {
+        // Wide and low: the count takes the empty side and the rows get the full height.
+        val lw = min(a.width() * 0.3f, 104f)
+        val sz = fit("88", lw * 0.92f, a.height() * 0.42f, 700)
+        text(title, a.left + 1, a.top + 13, 16f, c.dim, weight = 600, maxW = lw)
+        text(count, a.left, a.top + 28 + digitH(sz, 700), sz, c.pop, weight = 700, voice = Voice.Display)
+        icon("add", a.left + 12, a.bottom - 12, 24f, c.text)
+        tap(RectF(0f, 0f, a.left + lw, a.bottom - 34), Action.Page("tasks"))
+        tap(RectF(0f, a.bottom - 34, a.left + lw, h), Action.Page("tasks/add"), 20f)
+        val x = a.left + lw + 10
+        rule(x, a.top, x, a.bottom)
+        body = RectF(x + 14, a.top - 4, a.right, h - pad * 0.6f)
+    } else {
+        val head = if (h > 130) 34f else 0f
+        if (head > 0) {
+            fun room(size: Float) = a.width() - (if (size < 20f) 33 else 40) - measure(count, size, 700, Voice.Display)
+            val big = listOf(22f, 17f, 14.5f).let { all -> all.firstOrNull { measure(title, it, 700, Voice.Display) <= room(it) } ?: all.last() }
+            val tw = text(title, a.left + 1, a.top + 18, big, weight = 700, voice = Voice.Display, maxW = room(big))
+            text(count, a.left + tw + if (big < 20f) 7 else 10, a.top + 18, big, c.pop, weight = 700, voice = Voice.Display)
+            icon("add", a.right - 12, a.top + 10, 24f, c.text)
+            tap(RectF(0f, 0f, w - 60, a.top + head), Action.Page("tasks"))
+            tap(RectF(a.right - 34, a.top - 10, a.right + 8, a.top + 32), Action.Page("tasks/add"), 20f)
+        }
+        body = RectF(a.left, a.top + head, a.right, h - pad * 0.6f)
     }
-    val body = RectF(a.left, a.top + head + if (head > 0) 6 else 0, a.right, h - pad * 0.6f)
     if (shown.isEmpty()) {
-        text("Nothing to do", cx, body.centerY() + 5, 14f, c.dim, Align.Center)
+        textMid("Nothing to do", body.left, body.centerY(), 15f, c.dim, maxW = body.width())
         tap(body, Action.Page("tasks/add"))
         return
     }
-    val rowH = if (cards) 46f else 38f
+    val size = if (w < 150) 13f else 15f
+    val x = if (w < 150) 25f else 29f
     list(body, shown.map { t ->
-        Row(rowH, Action.TaskToggle(t.id)) {
-            if (cards) tile(RectF(0f, 0f, w, h), if (t.done) c.tile.let { it and 0xFFFFFF or ((it ushr 24) / 2 shl 24) } else c.tile, 14f)
-            val x = if (cards) 23f else 11f
-            if (t.done) { circle(x, cy, 10f, c.accent); icon("check", x, cy, 15f, c.onAccent) } else ring(x, cy, 9f, 2f, c.faint)
-            val tw = textMid(t.text, x + 20, cy, 14.5f, if (t.done) c.dim else c.text, maxW = w - x - 30)
-            if (t.done) line(x + 20, cy + 0.5f, x + 20 + tw, cy + 0.5f, 1.2f, c.dim)
+        // Narrow widgets wrap a long task rather than cutting it.
+        val two = measure(t.text, size) > body.width() - x - 2
+        val tall = if (two) paragraph(t.text, x, 0f, body.width() - x, size, weight = 500, maxLines = 3, measureOnly = true) + 18 else 38f
+        Row(tall, Action.TaskToggle(t.id)) {
+            val ink = if (t.done) c.dim else c.text
+            box(10f, cy, 19f, t.done, if (t.done) c.dim else c.text)
+            if (two) { val hh = paragraph(t.text, x, 0f, w - x, size, weight = 500, maxLines = 3, measureOnly = true); paragraph(t.text, x, cy - hh / 2, w - x, size, ink, weight = 500, maxLines = 3) }
+            else {
+                val tw = textMid(t.text, x, cy, size, ink, maxW = w - x)
+                if (t.done && !grainy) line(x, cy + 0.5f, x + tw, cy + 0.5f, 1.2f, c.dim)
+            }
         }
-    }, gap = if (cards) 6f else 0f)
+    }, gap = 0f)
 }
