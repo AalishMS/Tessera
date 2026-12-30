@@ -27,7 +27,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /**
@@ -37,6 +36,8 @@ import java.time.ZonedDateTime
  *   render.mode=grains              every style in the default, Dots and Pixel looks, side by side
  *   render.sizes=2x2,4x2            launcher cells for the columns
  *   render.opts=look=Dots;style=ring;backdrop=Clear;key=value   overrides applied to every config
+ *   render.looks=Clean;Dots;Pixel   one sheet per look in a single run, named <id>-<look>.png
+ *   render.time=23:58               the time on the clocks (default 10:09)
  *   render.out=<dir>                output folder
  */
 @RunWith(RobolectricTestRunner::class)
@@ -44,14 +45,15 @@ import java.time.ZonedDateTime
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RenderHarness {
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
-    private val now: ZonedDateTime = ZonedDateTime.of(2026, 3, 18, 10, 9, 36, 0, ZoneId.of("Europe/Lisbon"))
+    private val now: ZonedDateTime = renderNow()
     private val data: Snapshot by lazy { SampleData.snapshot(ctx, now) }
     private fun prop(k: String) = System.getProperty("render.$k")?.takeIf { it.isNotBlank() }
 
     private fun cells(c: Int, r: Int) = (c * 89f - 8) to (r * 102f - 8)
     private fun specs(): List<WidgetSpec> = prop("only")?.split(',')?.map { id -> Registry.find(id.trim()) ?: error("No widget '$id'. Known: ${Registry.all.map { it.id }}") } ?: Registry.all
 
-    private fun WidgetConfig.overridden() = overridden(prop("opts"))
+    private var opts: String? = null
+    private fun WidgetConfig.overridden() = overridden(opts)
 
     private fun wallpaper(cv: Canvas, w: Float, h: Float, light: Boolean) {
         val p = Paint()
@@ -102,12 +104,13 @@ class RenderHarness {
     @Test
     fun render() {
         val mode = prop("mode") ?: "styles"
-        for (sp in specs()) {
+        for ((suffix, o) in renderPasses()) for (sp in specs()) {
+            opts = o
             val sizes = prop("sizes")?.split(',')?.map { it.split('x').let { (a, b) -> a.toInt() to b.toInt() } }
             when (mode) {
                 "styles" -> {
                     val use = sizes ?: listOf(sp.cols to sp.rows, 2 to 2, 4 to 2, 4 to 1, 2 to 1, 1 to 1).distinct()
-                    sheet(sp.id, sp.styles.mapIndexed { i, st ->
+                    sheet(sp.id + suffix, sp.styles.mapIndexed { i, st ->
                         use.map { (a, b) -> cells(a, b).let { (w, h) -> Tile(sp.newConfig(st.id).overridden(), w, h, i % 2 == 0, "${st.id} ${a}x$b") } }
                     }) { !it.dark }
                 }
@@ -115,12 +118,12 @@ class RenderHarness {
                     val (a, b) = sizes?.first() ?: (sp.cols to sp.rows)
                     val (w, h) = cells(a, b)
                     val tiles = listOf(true, false).flatMap { dk -> Backdrop.entries.map { bd -> Tile(sp.newConfig().overridden().copy(backdrop = bd, opacity = if (bd == Backdrop.Glass) 0.4f else 1f), w, h, dk, "$bd ${if (dk) "dark" else "light"}") } }
-                    sheet("${sp.id}-looks", tiles.chunked(4)) { !it.dark }
+                    sheet("${sp.id}-looks$suffix", tiles.chunked(4)) { !it.dark }
                 }
                 "grains" -> {
                     val worn = listOf(null) + listOf("Dots", "Dots, light", "Pixel, dark", "Pixel").map { n -> Looks.builtIn.first { it.name == n } }
                     val use = sizes ?: listOf(sp.cols to sp.rows)
-                    sheet("${sp.id}-grains", sp.styles.flatMap { st ->
+                    sheet("${sp.id}-grains$suffix", sp.styles.flatMap { st ->
                         use.map { (a, b) ->
                             val (w, h) = cells(a, b)
                             worn.mapIndexed { i, look ->
@@ -132,7 +135,7 @@ class RenderHarness {
                 }
                 "sizes" -> {
                     val all = sizes ?: (1..4).flatMap { r -> (1..5).map { c -> c to r } }
-                    sheet("${sp.id}-sizes", all.groupBy { it.second }.values.map { r -> r.map { (a, b) -> cells(a, b).let { (w, h) -> Tile(sp.newConfig().overridden(), w, h, b % 2 == 1, "${a}x$b") } } }) { !it.dark }
+                    sheet("${sp.id}-sizes$suffix", all.groupBy { it.second }.values.map { r -> r.map { (a, b) -> cells(a, b).let { (w, h) -> Tile(sp.newConfig().overridden(), w, h, b % 2 == 1, "${a}x$b") } } }) { !it.dark }
                 }
                 else -> error("Unknown render.mode $mode")
             }

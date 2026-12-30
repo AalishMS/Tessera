@@ -18,12 +18,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /**
  * Contact sheets at the cell sizes of a 5-column launcher (a 2x2 is about 125x200 units), which the main
- * harness does not cover. Same properties as RenderHarness: render.only, render.opts, render.sizes, render.out.
+ * harness does not cover. Same properties as RenderHarness: render.only, render.opts, render.looks,
+ * render.time, render.sizes, render.out.
  *   flock /tmp/tessera-gradle.lock ./gradlew -q :app:testDebugUnitTest --tests "*PhoneSheet*" -Prender.only=date
  */
 @RunWith(RobolectricTestRunner::class)
@@ -31,12 +31,13 @@ import java.time.ZonedDateTime
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PhoneSheet {
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
-    private val now: ZonedDateTime = ZonedDateTime.of(2026, 3, 18, 10, 9, 36, 0, ZoneId.of("Europe/Lisbon"))
+    private val now: ZonedDateTime = renderNow()
     private fun prop(k: String) = System.getProperty("render.$k")?.takeIf { it.isNotBlank() }
     private val widths = mapOf(1 to 57f, 2 to 125f, 3 to 198f, 4 to 271f, 5 to 344f)
     private fun cells(c: Int, r: Int) = widths.getValue(c) to (r * 106f - 12)
 
-    private fun WidgetConfig.overridden() = overridden(prop("opts"))
+    private var opts: String? = null
+    private fun WidgetConfig.overridden() = overridden(opts)
 
     private fun wallpaper(cv: Canvas, w: Float, h: Float, light: Boolean) {
         val p = Paint()
@@ -53,7 +54,8 @@ class PhoneSheet {
         val ids = prop("only")?.split(',') ?: Registry.all.map { it.id }
         val sizes = prop("sizes")?.split(',')?.map { it.split('x').let { (a, b) -> a.toInt() to b.toInt() } }
             ?: listOf(2 to 2, 3 to 2, 4 to 2, 5 to 2, 2 to 1, 1 to 1, 3 to 3)
-        for (id in ids) {
+        for ((suffix, o) in renderPasses()) for (id in ids) {
+            opts = o
             val sp = Registry.find(id.trim()) ?: error("No widget '$id'")
             val dims = sizes.map { (a, b) -> cells(a, b) }
             val width = dims.sumOf { (it.first + gap).toDouble() }.toFloat() + gap
@@ -79,7 +81,7 @@ class PhoneSheet {
                 }
             }
             val dir = File(prop("out") ?: "../renders").apply { mkdirs() }
-            File(dir, "$id-phone.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(dir, "$id-phone$suffix.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 }
