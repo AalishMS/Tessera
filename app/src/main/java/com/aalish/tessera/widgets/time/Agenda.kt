@@ -1,9 +1,6 @@
 package com.aalish.tessera.widgets.time
 
-import android.graphics.Color
 import android.graphics.RectF
-import com.aalish.tessera.core.color.alpha
-import com.aalish.tessera.core.color.contrast
 import com.aalish.tessera.core.data.CalEvent
 import com.aalish.tessera.core.draw.Align
 import com.aalish.tessera.core.draw.Row
@@ -28,7 +25,7 @@ val agendaSpec = WidgetSpec(
     id = "agenda", name = "Agenda", category = Category.Calendar,
     blurb = "What is coming up, day by day, with the next thing first and how long until it starts.",
     cols = 3, rows = 3,
-    styles = listOf(StyleSpec("list", "By day"), StyleSpec("next", "Up next"), StyleSpec("cards", "Cards")),
+    styles = listOf(StyleSpec("list", "By day"), StyleSpec("next", "Up next")),
     options = listOf(
         OptionSpec.Toggle("allday", "All-day events", true),
         OptionSpec.Toggle("place", "Show the place", true),
@@ -109,8 +106,8 @@ private fun Scene.until(v: Ev): String {
 
 private fun open(v: Ev) = Action.CalendarEvent(v.e.id, v.e.begin, v.e.end)
 
-/** White or near-black, whichever reads on [bg]. */
-private fun onColor(bg: Int): Int = if (contrast(bg, Color.WHITE) >= 3.2) Color.WHITE else 0xFF14161A.toInt()
+/** The mark beside an event: its own colour, or on a grid only a level of ink, with the colour kept for what is next. */
+private fun Scene.tint(v: Ev, next: Boolean): Int = when { !grainy -> v.e.color; next -> c.pop; else -> c.faint }
 
 private fun Scene.agenda() {
     val all = upcoming()
@@ -127,33 +124,35 @@ private fun Scene.agenda() {
     description = "${lead.e.title}, ${until(lead)}"
     val a = area
     val bottom = a.bottom + pad * 0.3f
+    val rest = all.filter { it !== lead }
     when {
         w < 100 || h < 60 -> cell(lead)
         h < 120 -> strip(lead)
-        style == "next" -> {
-            val rest = all.filter { it !== lead }
-            if (wide && w >= 300) {
-                val lw = a.width() * 0.46f
-                hero(lead, RectF(a.left, a.top, a.left + lw, a.bottom), centre = true)
-                rowsIn(RectF(a.left + lw + 16, a.top, a.right, bottom), rest, null, "next", 4f)
-            } else {
-                val end = hero(lead, RectF(a.left, a.top + 2, a.right, a.bottom), centre = false)
-                if (bottom - end >= 40) rowsIn(RectF(a.left, end + 12, a.right, bottom), rest, null, "next", 4f)
-            }
+        style == "next" && wide && w >= 250 -> {
+            val lw = a.width() * 0.42f
+            hero(lead, RectF(a.left, a.top, a.left + lw, a.bottom))
+            rowsIn(RectF(a.left + lw + 22, a.top, a.right, bottom), rest, null)
         }
-        wide && w >= 300 -> {
-            val lw = a.width() * 0.32f
+        style == "next" -> {
+            // With height to spare the rest of the day follows; otherwise the next event has the widget to itself.
+            val hh = if (h >= 250) (a.height() * 0.5f).coerceIn(130f, 210f) else a.height()
+            hero(lead, RectF(a.left, a.top, a.right, a.top + hh))
+            if (h >= 250) rowsIn(RectF(a.left, a.top + hh + 18, a.right, bottom), rest, null)
+        }
+        wide && w >= 250 -> {
+            val lw = a.width() * 0.34f
             todayBlock(RectF(a.left, a.top, a.left + lw, a.bottom), stacked = true)
-            rowsIn(RectF(a.left + lw + 14, a.top, a.right, bottom), all, lead, style, 6f)
+            rowsIn(RectF(a.left + lw + 14, a.top, a.right, bottom), all, lead)
         }
         else -> {
             // The date as a quiet heading; the next event is the hero.
-            val hs = (s * 0.085f).coerceIn(15f, 21f)
+            val hs = (s * 0.085f).coerceIn(15f, 22f)
             val cap = digitH(hs, 700)
-            val p = if (fitClock("EEEE", a.width() - 70, 1e6f, 700) >= hs) "EEEE" else "EEE"
-            clock(p, p, a.left + 2, a.top + cap, hs, c.text, Align.Start, 700)
-            clock("d MMM", "d MMM", a.right - 2, a.top + cap, min(hs * 0.72f, 15f).coerceAtLeast(12f), c.dim, Align.End, 500, Voice.Label)
-            rowsIn(RectF(a.left, a.top + cap + hs * 0.7f, a.right, bottom), all, lead, style, 6f)
+            val p = if (clockWidth("EEEE", hs, 700) + clockWidth("d MMM", 12f, 500, Voice.Label) + 10 <= a.width()) "EEEE" else "EEE"
+            clock(p, p, a.left, a.top + cap, hs, c.text, Align.Start, 700)
+            val ds = min(hs * 0.72f, 15f).coerceAtLeast(12f)
+            clock("d MMM", "d MMM", optical(a.right, ds, Align.End, 500, Voice.Label), a.top + cap, ds, c.dim, Align.End, 500, Voice.Label)
+            rowsIn(RectF(a.left, a.top + cap + hs * 0.8f, a.right, bottom), all, lead)
         }
     }
 }
@@ -162,8 +161,9 @@ private fun Scene.agenda() {
  * The scrolling part. A still picture cannot scroll, so there the list stops at the last row that fits whole
  * rather than slicing one through its words.
  */
-private fun Scene.rowsIn(r: RectF, events: List<Ev>, lead: Ev?, kind: String, gap: Float) {
-    var rows = rows(events, lead, kind, r.width())
+private fun Scene.rowsIn(r: RectF, events: List<Ev>, lead: Ev?) {
+    val gap = if (lead == null) 4f else 6f
+    var rows = rows(events, lead, r.width())
     if (sink == null || d.sample) {
         val fits = ArrayList<Row>()
         var y = 0f
@@ -179,8 +179,8 @@ private fun Scene.rowsIn(r: RectF, events: List<Ev>, lead: Ev?, kind: String, ga
     list(r, rows, gap, launches = true)
 }
 
-/** Today's heading is left out: the widget already says what day it is. */
-private fun Scene.rows(events: List<Ev>, lead: Ev?, kind: String, lw: Float): List<Row> {
+/** Today's heading is left out: the widget already says what day it is. Without a [lead] the rows are single lines. */
+private fun Scene.rows(events: List<Ev>, lead: Ev?, lw: Float): List<Row> {
     val out = ArrayList<Row>()
     var day: LocalDate? = d.today
     for (v in events) {
@@ -188,12 +188,7 @@ private fun Scene.rows(events: List<Ev>, lead: Ev?, kind: String, lw: Float): Li
             day = v.day
             out += dayRow(v.day)
         }
-        out += when {
-            kind == "next" -> slimRow(v)
-            v === lead -> leadRow(v, solid = kind == "cards", lw)
-            kind == "cards" -> cardRow(v)
-            else -> plainRow(v)
-        }
+        out += when { lead == null -> slimRow(v); v === lead -> leadRow(v, lw); else -> plainRow(v) }
     }
     return out
 }
@@ -201,151 +196,154 @@ private fun Scene.rows(events: List<Ev>, lead: Ev?, kind: String, lw: Float): Li
 private fun Scene.dayRow(day: LocalDate): Row {
     val name = dayName(day)
     val date = if (name.any { it.isDigit() }) "" else format(if (name == "Tomorrow") "EEE d" else "d MMM", day.atStartOfDay(d.now.zone))
-    return Row(21f) {
-        val nw = text(name, 1f, 15.5f, 12.5f, c.text, weight = 600, maxW = w - 2)
-        if (date.isNotEmpty() && w - nw - 12 >= 40) text(date, w - 1, 15.5f, 12f, c.faint, Align.End, 500)
+    return Row(23f) {
+        val nw = text(name, 0f, 17f, 12.5f, c.dim, weight = 600, maxW = w - 2)
+        if (date.isNotEmpty() && w - nw - 12 >= 40) text(date, optical(w, 12.5f, Align.End, 500, Voice.Label), 17f, 12.5f, c.dim, Align.End, 500)
     }
 }
 
-/** Time and place on one line; the place is the first thing to go. */
-private fun Scene.meta(v: Ev, x: Float, y: Float, size: Float, color: Int, placeColor: Int, right: Float) {
+/** Time and place on one line; the place is the first thing to go, and it goes whole. */
+private fun Scene.meta(v: Ev, x: Float, y: Float, size: Float, right: Float) {
     val full = span(v)
-    val tw = text(if (v.e.allDay || measure(full, size) <= right - x) full else clockAt(v.start), x, y, size, color, maxW = right - x)
+    val tw = text(if (v.e.allDay || measure(full, size) <= right - x) full else clockAt(v.start), x, y, size, c.dim, maxW = right - x)
     val loc = v.e.location
-    val room = right - x - tw - 10
-    if (cfg.flag("place", true) && loc.isNotBlank() && room >= 44) text(loc, x + tw + 10, y, size, placeColor, maxW = room)
+    if (cfg.flag("place", true) && loc.isNotBlank() && right - x - tw - 10 >= measure(loc, size)) text(loc, x + tw + 10, y, size, c.dim)
 }
 
-/** The next event: a tile of its own, headed by how long until it starts. The title shrinks, then wraps, before it is cut. */
-private fun Scene.leadRow(v: Ev, solid: Boolean, lw: Float): Row {
+/** Where the words of a row start: marks stand in a gutter of their own. */
+private const val GUTTER = 15f
+
+/** The next event, headed by how long until it starts. The title shrinks, then wraps, before it is cut. */
+private fun Scene.leadRow(v: Ev, lw: Float): Row {
     val rel = until(v)
-    val x = if (solid) 14f else 23f
-    val room = lw - x - 9
-    val ts = if (measure(v.e.title, 16f, 600) <= room) 16f else 15f
+    // On a grid it needs no tile: size and the one coloured mark say enough.
+    val x = if (grainy) GUTTER else 24f
+    val room = lw - x - if (grainy) 0f else 9f
+    val ts = if (measure(v.e.title, 17f, 600) <= room) 17f else 15f
     val two = measure(v.e.title, ts, 600) > room && v.e.title.contains(' ')
     fun tall(lines: Int) = paragraph(v.e.title, 0f, 0f, room, ts, weight = 600, maxLines = lines, lineHeight = 0.95f, measureOnly = true)
     val extra = if (two) tall(2) - tall(1) else 0f
-    return Row(68f + extra, open(v)) {
-        val on = if (solid) onColor(v.e.color) else c.text
-        rect(RectF(0f, 0f, w, h), if (solid) v.e.color else c.tile, 17f)
-        if (!solid) rect(RectF(10f, 13f, 14f, h - 13f), v.e.color, 2f)
-        text(rel, x, 21.5f, 12.5f, if (solid) on.alpha(0.82f) else c.accent, weight = 700, maxW = room)
-        if (two) paragraph(v.e.title, x, 40.5f - ts * 0.93f, room, ts, on, weight = 600, maxLines = 2, lineHeight = 0.95f)
-        else text(v.e.title, x, 40.5f, ts, on, weight = 600, maxW = room)
-        meta(v, x, 57f + extra, 12.5f, if (solid) on.alpha(0.82f) else c.dim, if (solid) on.alpha(0.6f) else c.faint, x + room)
+    val dy = if (grainy) -9f else 0f
+    return Row(68f + extra + if (grainy) -12f else 0f, open(v)) {
+        if (grainy) spot(4f, 21.5f + dy - digitH(12.5f, 700, Voice.Label) / 2, 7f, c.pop)
+        else { tile(RectF(0f, 0f, w, h), c.tile, 17f); rect(RectF(11f, 13f, 15f, h - 13f), v.e.color, 2f) }
+        text(rel, x, 21.5f + dy, 12.5f, if (grainy) c.text else c.accent, weight = 700, maxW = room)
+        if (two) paragraph(v.e.title, x, 41f + dy - ts * 0.93f, room, ts, weight = 600, maxLines = 2, lineHeight = 0.95f)
+        else text(v.e.title, x, 41f + dy, ts, c.text, weight = 600, maxW = room)
+        meta(v, x, 57.5f + dy + extra, 12.5f, x + room)
     }
 }
 
 private fun Scene.plainRow(v: Ev): Row = Row(38f, open(v)) {
-    rect(RectF(1f, 3.5f, 4.5f, h - 3.5f), v.e.color, 2f)
-    text(v.e.title, 14f, 15.5f, 14f, c.text, weight = 500, maxW = w - 14)
-    meta(v, 14f, 32.5f, 12f, c.dim, c.faint, w)
+    // A thin bar needs less of a gutter than a mark, and narrow widgets need the room.
+    val x = if (grainy) GUTTER else 11f
+    if (grainy) spot(4f, 15.5f - digitH(14f, 500, Voice.Label) / 2, 5f, tint(v, false)) else rect(RectF(1f, 3.5f, 4.5f, h - 3.5f), v.e.color, 2f)
+    text(v.e.title, x, 15.5f, whole(v.e.title, 14f, w - x - 1, 500), c.text, weight = 500, maxW = w - x)
+    meta(v, x, 32.5f, 12.5f, w)
 }
 
-private fun Scene.cardRow(v: Ev): Row = Row(48f, open(v)) {
-    rect(RectF(0f, 0f, w, h), v.e.color.alpha(if (c.dark) 0.27f else 0.17f), 15f)
-    text(v.e.title, 14f, 20.5f, 14f, c.text, weight = 600, maxW = w - 24)
-    meta(v, 14f, 37.5f, 12f, c.dim, c.faint, w - 10)
-}
-
-/** One line: colour, title, start time. */
+/** One line: mark, title, start time. */
 private fun Scene.slimRow(v: Ev): Row {
     val at = if (v.e.allDay) "All day" else clockAt(v.start)
-    return Row(27f, open(v)) {
-        circle(4.5f, h / 2, 3.5f, v.e.color)
-        val tw = if (w >= 120) textMid(at, w - 1, h / 2, 12f, c.dim, Align.End, 500) else 0f
-        textMid(v.e.title, 16f, h / 2, 13.5f, c.text, weight = 500, maxW = w - 16 - tw - (if (tw > 0) 10 else 0))
+    return Row(24f, open(v)) {
+        spot(4f, h / 2, if (grainy) 5f else 7f, tint(v, false))
+        val room = w - GUTTER
+        val beside = room - measure(at, 12.5f) - 8
+        val small = whole(v.e.title, 14f, beside - 1, 500)
+        // A title that would be cut takes the place of the time.
+        val both = measure(v.e.title, small, 500) <= beside
+        val ts = if (both) small else whole(v.e.title, 14f, room, 500)
+        val tw = if (both) textMid(at, optical(w, 12.5f, Align.End, 500, Voice.Label), h / 2, 12.5f, c.dim, Align.End, 500) + 8 else 0f
+        textMid(v.e.title, GUTTER, h / 2, ts, c.text, weight = 500, maxW = room - tw)
     }
 }
 
-/** The next event set large. Returns where it ends. */
-private fun Scene.hero(v: Ev, r: RectF, centre: Boolean): Float {
-    val x = r.left + 15
-    val room = r.right - x
-    val rel = until(v)
-    val rs = min(fit(rel, room, 1e6f, 700), (s * 0.13f).coerceIn(20f, 34f))
-    val relH = digitH(rs, 700)
-    val ts = if (room >= 190) 18f else if (room >= 130) 16.5f else 15f
-    val lines = if (r.height() >= 150) 2 else 1
-    val th = paragraph(v.e.title, x, 0f, room, ts, weight = 600, maxLines = lines, lineHeight = 1f, measureOnly = true)
-    val block = relH + ts * 0.62f + th + 17f
-    val top = if (centre) r.centerY() - block / 2 else r.top
-    rect(RectF(r.left, top, r.left + 4.5f, top + block), v.e.color, 2.25f)
-    text(rel, x - rs * 0.02f, top + relH, rs, c.accent, Align.Start, 700, Voice.Display)
-    paragraph(v.e.title, x, top + relH + ts * 0.62f - ts * 0.1f, room, ts, weight = 600, maxLines = lines, lineHeight = 1f)
-    meta(v, x, top + block - 1.5f, 12.5f, c.dim, c.faint, r.right)
-    tap(RectF(r.left, top, r.right, top + block), open(v), 12f)
-    return top + block
+/** The wait as a departure board shows it: one enormous number at the bottom, what it is for at the top. */
+private fun Scene.hero(v: Ev, r: RectF) {
+    val (big, small) = untilParts(v)
+    val ts = (r.width() * 0.115f).coerceIn(14f, 21f)
+    val ms = (ts * 0.8f).coerceIn(12.5f, 15f)
+    val k = if (grainy) 7f else 8f
+    val x = r.left + k + 8
+    val cap = digitH(ts, 600, Voice.Label)
+    spot(r.left + k / 2, r.top + cap / 2, k, tint(v, true))
+    val two = measure(v.e.title, ts, 600) > r.right - x && v.e.title.contains(' ')
+    val th = if (two) paragraph(v.e.title, x, r.top - ts * 0.2f, r.right - x, ts, weight = 600, maxLines = 2, lineHeight = 1f) - ts * 0.4f
+    else { text(v.e.title, x, r.top + cap, ts, c.text, weight = 600, maxW = r.right - x); cap }
+    val y = r.top + th + ms * 1.45f
+    meta(v, x, y, ms, r.right)
+    val us = (r.width() * 0.13f).coerceIn(14f, 24f)
+    val uw = if (small.isEmpty()) 0f else measure(small, us, 600) + us * 0.4f
+    val size = fitInk(big, r.width() - uw, (r.bottom - y - ms * 1.1f).coerceIn(16f, 150f))
+    val nw = text(big, r.left - if (grainy) 0f else size * 0.04f, r.bottom, size, c.text, Align.Start, 700, Voice.Display)
+    if (small.isNotEmpty()) text(small, r.left + nw + us * 0.3f, r.bottom, us, c.dim, weight = 600)
+    tap(r, open(v), 12f)
 }
 
-/** A short strip: the next event on two lines, and how soon. */
+/** A short strip: what is next, and at the far end how soon. */
 private fun Scene.strip(v: Ev) {
     val a = area
-    val rel = until(v)
-    val bh = min(a.height(), 46f)
-    rect(RectF(a.left, cy - bh / 2, a.left + 4.5f, cy + bh / 2), v.e.color, 2.25f)
-    val x = a.left + 15
-    if (w >= 230) {
-        val rs = 20f
-        val rw = measure(rel, rs, 700, Voice.Display)
-        textMid(v.e.title, x, cy - 10.5f, 16f, c.text, weight = 600, maxW = a.right - rw - 14 - x)
-        val n = canvas.save()
-        canvas.clipRect(x, 0f, a.right - rw - 14, h)
-        meta(v, x, cy + 10.5f + digitH(12.5f, 500, Voice.Label) / 2, 12.5f, c.dim, c.faint, a.right - rw - 14)
-        canvas.restoreToCount(n)
-        textMid(rel, a.right, cy, rs, c.accent, Align.End, 700, Voice.Display)
-    } else {
-        textMid(v.e.title, x, cy - 10.5f, 14.5f, c.text, weight = 600, maxW = a.right - x)
-        val rw = textMid(rel, x, cy + 10.5f, 12.5f, c.accent, weight = 700, maxW = a.right - x)
-        val at = if (v.e.allDay) "" else clockAt(v.start)
-        if (at.isNotEmpty() && rel.startsWith("In") && a.right - x - rw - 8 >= measure(at, 12.5f)) textMid(at, x + rw + 8, cy + 10.5f, 12.5f, c.dim)
-    }
+    val (big, small) = untilParts(v)
+    val us = 12.5f
+    val size = fitInk(big, a.width() * if (w >= 230) 0.34f else 0.3f, a.height() - (if (w >= 230) 0f else 20f))
+        .coerceAtMost(h * 0.7f)
+    val dh = digitH(size, 700)
+    val k = if (grainy) 6f else 7f
+    val x = a.left + k + 7
     whole(open(v))
+    if (w >= 230) {
+        val uw = if (small.isEmpty()) 0f else measure(small, us + 3, 600) + 6
+        val left = a.right - uw - ink(big, size)
+        val base = cy + dh / 2
+        text(big, left, base, size, c.text, Align.Start, 700, Voice.Display)
+        if (small.isNotEmpty()) text(small, optical(a.right, us + 3, Align.End, 600, Voice.Label), base, us + 3, c.dim, Align.End, 600)
+        val room = left - 16 - x
+        spot(a.left + k / 2, cy - 11f, k, tint(v, true))
+        textMid(v.e.title, x, cy - 11f, 17f, c.text, weight = 600, maxW = room)
+        meta(v, x, cy + 11f + digitH(13f, 500, Voice.Label) / 2, 13f, x + room)
+        return
+    }
+    // Narrow: the title has the first line to itself.
+    val cap = digitH(14.5f, 600, Voice.Label)
+    val block = cap + 14 + dh
+    val top = cy - block / 2
+    spot(a.left + k / 2, top + cap / 2, k, tint(v, true))
+    text(v.e.title, x, top + cap, whole(v.e.title, 14.5f, a.right - x, 600), c.text, weight = 600, maxW = a.right - x)
+    val nw = text(big, a.left, top + block, size, c.text, Align.Start, 700, Voice.Display)
+    if (small.isNotEmpty()) text(small, a.left + nw + 4, top + block, us, c.dim, weight = 600)
+    val at = if (v.e.allDay) "" else clockAt(v.start)
+    val used = nw + 4 + if (small.isEmpty()) 0f else measure(small, us, 600)
+    if (at.isNotEmpty() && small != format("EEE", v.start) && a.width() - used - 12 >= measure(at, us)) text(at, optical(a.right, us, Align.End, 500, Voice.Label), top + block, us, c.dim, Align.End)
 }
 
-/** A single cell: only how soon, under a spot of the event's colour. */
+/** A single cell: only how soon, with the mark of what is next. */
 private fun Scene.cell(v: Ev) {
     val a = area
     val (big, small) = untilParts(v)
-    val label = small.isNotEmpty() && h >= 70
-    val bs = min(fit(big, a.width(), 1e6f, 700), h * 0.34f)
-    val dh = digitH(bs, 700)
-    val block = 8 + 9 + dh + if (label) 16f else 0f
-    val top = cy - block / 2
-    circle(cx, top + 4, 4f, v.e.color)
-    text(big, cx, top + 17 + dh, bs, c.text, Align.Center, 700, Voice.Display)
-    if (label) text(small, cx, top + block, 12f, c.dim, Align.Center, 500)
+    val us = 12.5f
+    val cap = digitH(us, 500, Voice.Label)
+    val label = small.isNotEmpty() && a.height() >= 50
+    val size = fitInk(big, a.width(), a.height() - if (label) cap + 9 else 9f)
+    // The number, then its unit, with the mark on the same line.
+    text(big, a.left, if (label) a.top + digitH(size, 700) else a.bottom, size, c.text, Align.Start, 700, Voice.Display)
+    val k = spotSize(size).coerceAtMost(8f)
+    val inset = if (s < 100) 3f else 0f
+    if (label) text(small, a.left + inset, a.bottom, us, c.dim, weight = 500)
+    spot(a.right - k / 2 - inset, if (label) a.bottom - cap / 2 else a.top + k / 2, k, tint(v, true))
     whole(open(v))
 }
 
-/** Nothing ahead: say so kindly, and keep the date. */
+/** Nothing ahead: say so in a few words, and keep the date where words do not fit. */
 private fun Scene.allClear() {
     description = "Nothing coming up"
+    if (w < 100 || h < 60) { dateMini(); return }
     val a = area
-    when {
-        w < 100 || h < 60 -> icon("spa", cx, cy, min(26f, s * 0.42f), c.accent, true)
-        h < 120 && w < 150 -> {
-            val top = cy - (34 + 9 + 10) / 2f
-            circle(cx, top + 17, 17f, c.soft)
-            icon("spa", cx, top + 17, 18f, c.onSoft, true)
-            text("All clear", cx, top + 34 + 9 + 10, 13.5f, c.text, Align.Center, 600, maxW = a.width())
-        }
-        h < 120 -> {
-            val r = min(21f, a.height() / 2)
-            circle(a.left + r, cy, r, c.soft)
-            icon("spa", a.left + r, cy, r * 1.05f, c.onSoft, true)
-            val x = a.left + r * 2 + 12
-            textMid("All clear", x, cy - 10f, 15f, c.text, weight = 600, maxW = a.right - x)
-            textMid("Nothing planned", x, cy + 10f, 12.5f, c.dim, maxW = a.right - x)
-        }
-        else -> {
-            val sub = "Nothing on the calendar"
-            val sh = paragraph(sub, a.left, 0f, a.width(), 12.5f, align = Align.Center, maxLines = 2, measureOnly = true)
-            val top = cy - (48 + 14 + 12 + 8 + sh) / 2
-            circle(cx, top + 24, 24f, c.soft)
-            icon("spa", cx, top + 24, 25f, c.onSoft, true)
-            text("All clear", cx, top + 48 + 14 + 12, 16f, c.text, Align.Center, 600, maxW = a.width())
-            paragraph(sub, a.left, top + 48 + 14 + 12 + 8, a.width(), 12.5f, c.dim, Align.Center, maxLines = 2)
-        }
-    }
+    val t = "Nothing planned"
+    val size = fitParagraph(t, a.width(), a.height() * 0.6f, 14f, (s * 0.2f).coerceIn(18f, 40f), 700, Voice.Display, 1.05f)
+    val ls = (s * 0.09f).coerceIn(12.5f, 17f)
+    val cap = digitH(ls, 500, Voice.Label)
+    if (h < 120) { paragraph(t, a.left, cy - paragraph(t, 0f, 0f, a.width(), size, weight = 700, voice = Voice.Display, lineHeight = 1.05f, measureOnly = true) / 2, a.width(), size, weight = 700, voice = Voice.Display, lineHeight = 1.05f); return }
+    clock("EEE d MMM", "EEE d MMM", a.left, a.top + cap, ls, c.dim, Align.Start, 500, Voice.Label)
+    val hh = paragraph(t, 0f, 0f, a.width(), size, weight = 700, voice = Voice.Display, lineHeight = 1.05f, measureOnly = true)
+    paragraph(t, a.left, a.bottom - hh, a.width(), size, weight = 700, voice = Voice.Display, lineHeight = 1.05f)
 }
