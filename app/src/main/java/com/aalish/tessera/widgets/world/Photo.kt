@@ -63,27 +63,27 @@ val photoSpec = WidgetSpec(
         style == "pair" && s >= 64 && max(w, h) >= 120 -> photoPair(shots)
         else -> {
             val p = shapePath()
-            // Dots leave the backdrop showing between them, so they get the user's real one.
-            val dots = cfg.opt("finish", "auto") == "dots"
-            if (dots) panel()
-            picture(shots[0], p, paper = if (dots) 0 else c.bg)
-            captionOver(p, box)
+            if (dots) { panel(); picture(shots[0], aboveCaption(p, box), paper = 0); captionText(box, c.text) }
+            else captionOver(picture(shots[0], p), box)
         }
     }
 }
 
-/** Draws a picture in the chosen finish, cropped to [shape] around its subject. [ink] and [paper] are for the dots. */
-private fun Scene.picture(shot: Shot, shape: Path, ink: Int = c.text, paper: Int = c.bg, pop: Int? = c.accent) {
+private val Scene.dots get() = cfg.opt("finish", "auto") == "dots"
+
+/** Draws a picture in the chosen finish, cropped to [shape] around its subject. [ink] and [paper] are for the dots. Returns the outline it really filled. */
+private fun Scene.picture(shot: Shot, shape: Path, ink: Int = c.text, paper: Int = c.bg, pop: Int? = c.accent): Path {
     val r = RectF().also { shape.computeBounds(it, true) }
     val at = PhotoLibrary.place(shot.own, shot.b.width, shot.b.height, r)
     val short = min(r.width(), r.height())
     // "auto" is the plain picture until widgets have a look of their own to match.
     when (cfg.opt("finish", "auto")) {
         "dots" -> halftone(shot.b, at, shape, (short / 42).coerceIn(3.5f, 5.6f), ink, paper, pop)
-        "pixels" -> pixelated(shot.b, at, shape, (short / 32).coerceIn(4f, 7f), 14)
+        "pixels" -> return pixelated(shot.b, at, shape, (short / 32).coerceIn(4f, 7f), 14)
         "mono" -> mono(shot.b, at, shape)
         else -> image(shot.b, at, shape)
     }
+    return shape
 }
 
 // ---- captions -------------------------------------------------------------------------------------------------------------
@@ -91,27 +91,44 @@ private fun Scene.picture(shot: Shot, shape: Path, ink: Int = c.text, paper: Int
 private fun Scene.wantsTime() = cfg.opt("caption", "none").let { it == "time" || it == "both" }
 private fun Scene.wantsDate() = cfg.opt("caption", "none").let { it == "date" || it == "both" }
 
-/**
- * Time and date in white over the foot of a photo clipped to [p], staying inside [r].
- * A soft shade goes under them first, so they read on any picture.
- */
-private fun Scene.captionOver(p: Path, r: RectF, shade: Path = p) {
+private fun Scene.timeSize(r: RectF) =
+    min(fitClock(hourPattern("HH:mm", "h:mm"), r.width(), min(r.height() * 0.17f, 30f), 600), r.width() * 0.3f).coerceAtLeast(14f)
+
+/** Height of the time and date at the foot of [r], or 0 when there is none or no room for it. */
+private fun Scene.captionTall(r: RectF): Float {
+    if ((!wantsTime() && !wantsDate()) || r.height() < 52 || r.width() < 64) return 0f
+    return (if (wantsTime()) digitH(timeSize(r), 600) + 6 else 0f) + (if (wantsDate()) (if (wantsTime()) 12.5f else 15f) + 5 else 0f)
+}
+
+/** Time and date at the foot of [r]. */
+private fun Scene.captionText(r: RectF, ink: Int) {
+    if (captionTall(r) == 0f) return
     val time = wantsTime()
-    val date = wantsDate()
-    if ((!time && !date) || r.height() < 52 || r.width() < 64) return
-    val pattern = hourPattern("HH:mm", "h:mm")
-    val ts = if (time) min(fitClock(pattern, r.width(), min(r.height() * 0.17f, 30f), 600), r.width() * 0.3f).coerceAtLeast(14f) else 0f
-    val ds = if (time) 12.5f else 15f
-    val tall = (if (time) digitH(ts, 600) + 6 else 0f) + (if (date) ds + 5 else 0f)
-    val bounds = RectF().also { shade.computeBounds(it, true) }
-    val top = max(bounds.top, r.bottom - tall * 2.1f)
-    clipped(shade) { rect(RectF(bounds.left, top, bounds.right, bounds.bottom), BLACK, shader = linear(0f, top, 0f, bounds.bottom, BLACK.alpha(0f), BLACK.alpha(0.2f), BLACK.alpha(0.5f), stops = floatArrayOf(0f, 0.5f, 1f))) }
     var base = r.bottom
-    if (date) {
-        clock("EEE d MMM", "EEE d MMM", r.left, base, ds, if (time) WHITE.alpha(0.86f) else WHITE, Align.Start, 600, if (time) Voice.Label else Voice.Display)
+    if (wantsDate()) {
+        val ds = if (time) 12.5f else 15f
+        clock("EEE d MMM", "EEE d MMM", r.left, base, ds, if (time) ink.alpha(0.86f) else ink, Align.Start, 600, if (time) Voice.Label else Voice.Display)
         base -= ds + 6
     }
-    if (time) clock("HH:mm", "h:mm", r.left - ts * 0.04f, base, ts, WHITE, Align.Start, 600)
+    if (time) timeSize(r).let { clock("HH:mm", "h:mm", r.left - it * 0.04f, base, it, ink, Align.Start, 600) }
+}
+
+/** The caption in white over a photo that fills [p]. A soft shade goes under it first, so it reads on any picture. */
+private fun Scene.captionOver(p: Path, r: RectF) {
+    val tall = captionTall(r)
+    if (tall == 0f) return
+    val b = RectF().also { p.computeBounds(it, true) }
+    val top = max(b.top, r.bottom - tall * 2.1f)
+    clipped(p) { rect(RectF(b.left, top, b.right, b.bottom), BLACK, shader = linear(0f, top, 0f, b.bottom, BLACK.alpha(0f), BLACK.alpha(0.2f), BLACK.alpha(0.5f), stops = floatArrayOf(0f, 0.5f, 1f))) }
+    captionText(r, WHITE)
+}
+
+/** [p] without the strip the caption needs. Text cannot be read on top of dots, so they stop above it. */
+private fun Scene.aboveCaption(p: Path, r: RectF): Path {
+    val tall = captionTall(r)
+    if (tall == 0f) return p
+    val b = RectF().also { p.computeBounds(it, true) }
+    return Path().apply { addRect(b.left, b.top, b.right, r.bottom - tall - 7, Path.Direction.CW); op(p, Path.Op.INTERSECT) }
 }
 
 // ---- framed print ---------------------------------------------------------------------------------------------------------
@@ -119,7 +136,7 @@ private fun Scene.captionOver(p: Path, r: RectF, shade: Path = p) {
 /** The picture behind a wide mat, a little heavier at the foot, the way a print is framed. It keeps close to its own proportions. */
 private fun Scene.photoPrint(shot: Shot) {
     // With no panel to act as the mat, it is paper white.
-    val paper = c.clear || cfg.backdrop == Backdrop.Outline
+    val paper = cfg.backdrop == Backdrop.Clear || cfg.backdrop == Backdrop.Outline
     if (paper) path(shapePath(), MAT) else panel()
     val ink = if (paper) MAT_INK else c.text
     val edge = if (ink.tone() > 50) WHITE.alpha(0.12f) else BLACK.alpha(0.12f)
@@ -127,7 +144,7 @@ private fun Scene.photoPrint(shot: Shot) {
         // The accent is picked for the wallpaper there, not for paper.
         picture(shot, p, ink, 0, if (paper) null else c.accent)
         // A hairline where the mat is cut, so a pale sky does not melt into it.
-        if (cfg.opt("finish", "auto") != "dots") strokePath(p, 0.7f, edge)
+        if (!dots) strokePath(p, 0.7f, edge)
     }
     if (round || cfg.shape == PanelShape.Pill || cfg.shape == PanelShape.Arch) {
         // A curved frame gets an opening of the same curve.
@@ -174,8 +191,18 @@ private fun Scene.photoPair(shots: List<Shot>) {
     fun tile(r: RectF) = Path().apply { addRoundRect(r, 7f, 7f, Path.Direction.CW); op(shape, Path.Op.INTERSECT) }
     val p1 = tile(first)
     val p2 = tile(second)
-    if (two) { picture(shots[0], p1); picture(shots[1], p2) }
-    else picture(shots[0], Path().apply { addPath(p1); addPath(p2) })
     val inset = min(pad, 14f)
-    captionOver(p1, RectF(first.left + inset, first.top + inset, first.right - inset, first.bottom - inset))
+    val foot = RectF(first.left + inset, first.top + inset, first.right - inset, first.bottom - inset)
+    fun whole(a: Path) = Path().apply { addPath(a); addPath(p2) }
+    if (dots) {
+        path(p1, c.bg); path(p2, c.bg)
+        val q = aboveCaption(p1, foot)
+        picture(shots[0], if (two) q else whole(q), paper = 0)
+        if (two) picture(shots[1], p2, paper = 0)
+        captionText(foot, c.text)
+        return
+    }
+    val filled = picture(shots[0], if (two) p1 else whole(p1))
+    if (two) picture(shots[1], p2)
+    captionOver(Path().apply { op(filled, p1, Path.Op.INTERSECT) }, foot)
 }
